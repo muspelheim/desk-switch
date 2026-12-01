@@ -415,6 +415,8 @@
   "Application settings": "Configuración de la aplicación",
   "This PC": "Este ordenador",
   "Reconnect the other PC to edit its application settings.": "Vuelve a conectar el otro PC para editar su configuración de aplicación.",
+  "Show splash screen on launch": "Mostrar la pantalla de inicio al iniciar",
+  "Show splash screen when opening from tray": "Mostrar la pantalla de inicio al abrir desde la bandeja del sistema",
   "Show the remote cursor on Windows": "Mostrar el cursor remoto en Windows",
   "Adds a pointer only when Windows hides its native cursor while receiving the other PC's mouse. Turn it off to use only the native Windows cursor.": "Añade un puntero solo cuando Windows oculta su cursor nativo al recibir el ratón del otro PC. Desactívalo para usar solo el cursor nativo de Windows.",
   "Waiting for the other PC to save the change…": "Esperando a que el otro PC guarde el cambio…",

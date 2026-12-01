@@ -92,7 +92,7 @@ fn entries(state: State) -> Vec<Option<(&'static str, Action, bool)>> {
     vec![
         Some(("Quick controls", Action::QuickOpen { x: 0, y: 0 }, true)),
         Some(("Tray popup status…", Action::TraySetup, true)),
-        Some(("Открыть Desk Switch", Action::Show, true)),
+        Some(("Открыть Desk Switch", Action::OpenFromTray, true)),
         None,
         Some((state.switch_label(), Action::Switch, state.connected)),
         Some((
@@ -337,7 +337,7 @@ mod native {
             let menu_ctx = ctx.clone();
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
                 let action = match event.id.0.as_str() {
-                    "show" => Action::Show,
+                    "show" => Action::OpenFromTray,
                     "switch" => Action::Switch,
                     "monitor" => Action::MonitorSwitch,
                     "monitor-setup" => Action::MonitorSetup,

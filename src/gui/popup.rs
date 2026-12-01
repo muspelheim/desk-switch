@@ -548,7 +548,10 @@ impl Desktop {
                 content(ui, &snapshot, |action| {
                     if matches!(
                         action,
-                        Action::QuickClose | Action::Show | Action::Quit | Action::FileTransfers
+                        Action::QuickClose
+                            | Action::OpenFromTray
+                            | Action::Quit
+                            | Action::FileTransfers
                     ) {
                         state.lock().unwrap().open = false;
                         popup_ctx.send_viewport_cmd_to(id(), egui::ViewportCommand::Close);
@@ -878,7 +881,7 @@ fn footer_actions(
     let mut right = bounds;
     right.min.x = middle + gap;
     [
-        (left, "Open Desk Switch", Action::Show),
+        (left, "Open Desk Switch", Action::OpenFromTray),
         (right, "Quit application", Action::Quit),
     ]
     .map(|(rect, label, action)| {
@@ -948,6 +951,7 @@ mod tests {
     fn child_popup_open_close_and_quit_wake_the_hidden_main_dispatcher() {
         for action in [
             Action::Show,
+            Action::OpenFromTray,
             Action::QuickClose,
             Action::Quit,
             Action::FileTransfers,
@@ -1065,7 +1069,10 @@ mod tests {
             for _ in 0..3 {
                 let _ = ctx.run_ui(input(), |ui| buttons = content(ui, &snapshot, |_| {}));
             }
-            for (button, action) in buttons.into_iter().zip([Action::Show, Action::Quit]) {
+            for (button, action) in buttons
+                .into_iter()
+                .zip([Action::OpenFromTray, Action::Quit])
+            {
                 assert!(
                     bounds.contains_rect(button),
                     "footer outside {bounds:?}: {button:?}"

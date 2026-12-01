@@ -16,12 +16,14 @@ internal class AppearancePreferences(context: Context) : AppearanceSettingsStore
         return AppearanceSettings(
             theme = AppTheme.entries.firstOrNull { it.name == theme } ?: default.theme,
             language = AppLanguage.entries.firstOrNull { it.tag == language } ?: default.language,
+            showSplashOnLaunch = prefs.getBoolean("showSplashOnLaunch", default.showSplashOnLaunch),
         )
     }
 
     override fun save(settings: AppearanceSettings) {
         prefs.edit().putString("theme", settings.theme.name)
             .putString("language", settings.language.tag)
+            .putBoolean("showSplashOnLaunch", settings.showSplashOnLaunch)
             .apply()
     }
 }

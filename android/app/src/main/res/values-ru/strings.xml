@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Ведите вверх или вниз для прокрутки</string>
     <string name="scroll_label">Прокрутка</string>
     <string name="appearance">Оформление</string>
+    <string name="show_splash_on_launch">Показывать заставку при запуске</string>
     <string name="language">Язык</string>
     <string name="theme">Тема</string>
     <string name="follow_system">Как в системе</string>

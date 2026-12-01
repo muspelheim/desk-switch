@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Arrastra hacia arriba o abajo para desplazar</string>
     <string name="scroll_label">Desplazar</string>
     <string name="appearance">Apariencia</string>
+    <string name="show_splash_on_launch">Mostrar la pantalla de bienvenida al iniciar</string>
     <string name="language">Idioma</string>
     <string name="theme">Tema</string>
     <string name="follow_system">Seguir al sistema</string>

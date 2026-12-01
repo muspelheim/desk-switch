@@ -22,7 +22,7 @@ A connected majority can replace an offline coordinator. Two computers need both
 <details>
 <summary>Startup animation</summary>
 
-A short animation leads into the workspace on a foreground launch. Click or press **Esc** to skip it. **Reduce motion** in Settings disables the animation.
+A short animation leads into the workspace on a foreground launch. Select this computer in **Settings**. Under **Application**, use **Show splash screen on launch** and **Show splash screen when opening from tray** to control each entry separately. Opening from the tray skips the splash by default. Launching at login keeps Desk Switch in the tray. Click or press **Esc** to skip the animation. **Reduce motion** and Windows animation preferences also apply.
 
 ![Desk Switch startup animation with a light pulse crossing two displays](docs/startup.png)
 

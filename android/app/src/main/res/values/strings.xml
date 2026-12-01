@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Drag up or down to scroll</string>
     <string name="scroll_label">Scroll</string>
     <string name="appearance">Appearance</string>
+    <string name="show_splash_on_launch">Show splash screen on launch</string>
     <string name="language">Language</string>
     <string name="theme">Theme</string>
     <string name="follow_system">Follow system</string>

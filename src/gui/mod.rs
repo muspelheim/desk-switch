@@ -55,6 +55,7 @@ use worker::{Kind, Worker};
 #[derive(Clone, Copy, PartialEq)]
 pub enum Action {
     Show,
+    OpenFromTray,
     Switch,
     MonitorSwitch,
     MonitorSetup,
@@ -123,6 +124,7 @@ struct Desktop {
     actions: Receiver<Action>,
     hidden: bool,
     start_hidden: bool,
+    tray_splash_pending: bool,
     quitting: bool,
     last_switch: Option<Instant>,
     startup_pending: bool,

@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Trascina su o giù per scorrere</string>
     <string name="scroll_label">Scorri</string>
     <string name="appearance">Aspetto</string>
+    <string name="show_splash_on_launch">Mostra la schermata iniziale all’avvio</string>
     <string name="language">Lingua</string>
     <string name="theme">Tema</string>
     <string name="follow_system">Come il sistema</string>

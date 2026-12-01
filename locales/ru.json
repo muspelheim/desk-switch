@@ -415,6 +415,8 @@
   "Application settings": "Настройки приложения",
   "This PC": "Этот компьютер",
   "Reconnect the other PC to edit its application settings.": "Подключи другой ПК, чтобы изменить настройки приложения на нём.",
+  "Show splash screen on launch": "Показывать заставку при запуске",
+  "Show splash screen when opening from tray": "Показывать заставку при открытии из трея",
   "Show the remote cursor on Windows": "Показывать удалённый курсор на Windows",
   "Adds a pointer only when Windows hides its native cursor while receiving the other PC's mouse. Turn it off to use only the native Windows cursor.": "Показывает указатель, когда Windows скрывает свой курсор при управлении с другого ПК. Отключи, чтобы оставить только системный курсор Windows.",
   "Waiting for the other PC to save the change…": "Ждём сохранения изменений на другом ПК…",

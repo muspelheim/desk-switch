@@ -189,6 +189,22 @@ impl Desktop {
             .unwrap_or_else(|| crate::i18n::tr("Other PC"))
     }
 
+    pub(in crate::gui) fn motion_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let tr = crate::i18n::tr;
+        let launch = ui.checkbox(
+            &mut self.prefs.show_splash_on_launch,
+            tr("Show splash screen on launch"),
+        );
+        let tray = ui.checkbox(
+            &mut self.prefs.show_splash_from_tray,
+            tr("Show splash screen when opening from tray"),
+        );
+        let motion = ui.checkbox(&mut self.prefs.reduced_motion, tr("Reduce motion"));
+        if launch.changed() || tray.changed() || motion.changed() {
+            self.appearance_changed(ctx);
+        }
+    }
+
     fn application_settings(&mut self, ui: &mut egui::Ui) {
         let peer_name = self.settings_peer_name();
         let peer = self
@@ -245,6 +261,10 @@ impl Desktop {
                     &mut application.language,
                     &crate::i18n::LANGUAGES,
                 );
+                if !self.settings_remote {
+                    let ctx = ui.ctx().clone();
+                    self.motion_settings(ui, &ctx);
+                }
                 ui.checkbox(
                     &mut application.autostart,
                     crate::i18n::tr("Запускать Desk Switch в трее при входе в систему"),

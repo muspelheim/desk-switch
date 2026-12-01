@@ -15,6 +15,7 @@ internal enum class AppLanguage(val tag: String?, val displayName: String) {
 internal data class AppearanceSettings(
     val theme: AppTheme = AppTheme.DARK,
     val language: AppLanguage = AppLanguage.SYSTEM,
+    val showSplashOnLaunch: Boolean = true,
 )
 
 internal interface AppearanceSettingsStore {

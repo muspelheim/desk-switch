@@ -18,6 +18,9 @@ pub(super) struct Splash {
 
 impl Splash {
     pub(super) fn new(ctx: &egui::Context) -> Option<Self> {
+        if !system_allows_motion() {
+            return None;
+        }
         let icon =
             eframe::icon_data::from_png_bytes(include_bytes!("../../assets/splash-artwork.png"))
                 .ok()?;
@@ -123,6 +126,30 @@ impl Splash {
         );
         painter.circle_filled(pulse, 2.0 * scale, Color32::WHITE.gamma_multiply(strength));
     }
+}
+
+#[cfg(windows)]
+fn system_allows_motion() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+    };
+
+    let mut enabled = 1;
+    // SAFETY: this read-only query fills the local Win32 BOOL passed as pvParam.
+    let success = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        )
+    };
+    success == 0 || enabled != 0
+}
+
+#[cfg(not(windows))]
+fn system_allows_motion() -> bool {
+    true
 }
 
 fn smooth(start: f32, end: f32, time: f32) -> f32 {

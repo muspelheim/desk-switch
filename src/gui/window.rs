@@ -33,7 +33,12 @@ impl Desktop {
 
     pub(super) fn action(&mut self, action: Action, ctx: &egui::Context) {
         match action {
-            Action::Show => {
+            Action::Show | Action::OpenFromTray => {
+                if action == Action::OpenFromTray && self.prefs.show_splash_from_tray {
+                    self.tray_splash_pending |= self.hidden
+                        || self.start_hidden
+                        || ctx.input(|input| input.viewport().minimized == Some(true));
+                }
                 #[cfg(target_os = "linux")]
                 linux_activation::request(linux_activation::Role::Main);
                 self.quick.close(ctx);
@@ -130,10 +135,8 @@ impl Desktop {
         }
         if self.start_hidden {
             self.start_hidden = false;
-            if tray_available {
-                self.hidden = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            }
+            self.hidden = tray_available;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(!self.hidden));
         }
         if ctx.input(|input| input.viewport().close_requested()) && !self.quitting {
             self.close_window(ctx);

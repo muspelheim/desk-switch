@@ -90,6 +90,7 @@ impl Desktop {
             actions,
             hidden: false,
             start_hidden: matches!(mode, LaunchMode::Tray),
+            tray_splash_pending: false,
             quitting: false,
             last_switch: None,
             startup_pending: true,

@@ -33,13 +33,6 @@ impl Desktop {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.strong(tr("Application"));
-                if local
-                    && ui
-                        .checkbox(&mut self.prefs.reduced_motion, tr("Reduce motion"))
-                        .changed()
-                {
-                    self.appearance_changed(ctx);
-                }
                 for (id, label, value, options) in [
                     (
                         "group-theme",
@@ -64,6 +57,9 @@ impl Desktop {
                         );
                         choice(ui, id, value, options);
                     });
+                }
+                if local {
+                    self.motion_settings(ui, ctx);
                 }
                 ui.checkbox(&mut application.autostart, tr("Start at login"));
                 ui.checkbox(

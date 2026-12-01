@@ -4,16 +4,19 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.doOnLayout
 import io.github.deskswitch.remote.R
 import io.github.deskswitch.remote.domain.AppLanguage
 import io.github.deskswitch.remote.domain.AppTheme
@@ -29,6 +32,7 @@ internal class ControlsSheet(
     private val preview: Boolean,
     private val currentControls: () -> PointerSettings,
     private val setControls: (PointerSettings) -> Unit,
+    private val currentAppearance: () -> AppearanceSettings,
     private val onAppearanceChanged: (AppearanceSettings) -> Unit,
     private val onForget: (Computer) -> Unit,
     private val onDismiss: () -> Unit,
@@ -98,7 +102,7 @@ internal class ControlsSheet(
         dialog.show()
     }
 
-    fun show(appearance: AppearanceSettings, saved: List<Computer>) {
+    fun show(saved: List<Computer>, focusAppearance: Boolean = false) {
         if (settingsDialog?.isShowing == true) return
         val settings = currentControls()
         val sheet = views.column().apply {
@@ -115,7 +119,7 @@ internal class ControlsSheet(
         showPointerSpeed(list, settings)
         showScrolling(list, settings)
         showCursorPreview(list, settings)
-        showAppearance(list, appearance)
+        val appearanceTitle = showAppearance(list)
         showSavedConnections(list, saved)
         views.add(list, views.text(activity.getString(R.string.background_help), 12f, colors.muted), 14)
         views.add(list, views.button(activity.getString(R.string.licenses)) {
@@ -126,6 +130,7 @@ internal class ControlsSheet(
             overScrollMode = View.OVER_SCROLL_NEVER
             scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
             addView(list)
+            if (focusAppearance) doOnLayout { scrollTo(0, appearanceTitle.top) }
         }
         views.add(sheet, scroll, 0, 1f)
         val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.84).toInt()
@@ -207,18 +212,32 @@ internal class ControlsSheet(
         updatePreviewError(latestPreviewError)
     }
 
-    private fun showAppearance(list: LinearLayout, appearance: AppearanceSettings) {
-        views.add(list, views.text(activity.getString(R.string.appearance), 11f, colors.muted, true), 10)
+    private fun showAppearance(list: LinearLayout): View {
+        val appearance = currentAppearance()
+        val title = views.text(activity.getString(R.string.appearance), 11f, colors.muted, true)
+        views.add(list, title, 10)
         views.add(list, appearanceRow(activity.getString(R.string.theme), themeName(appearance.theme)) {
-            appearanceChoice(R.string.theme, AppTheme.entries, appearance.theme, ::themeName) {
-                onAppearanceChanged(appearance.copy(theme = it))
+            appearanceChoice(R.string.theme, AppTheme.entries, currentAppearance().theme, ::themeName) {
+                onAppearanceChanged(currentAppearance().copy(theme = it))
             }
         }, 8)
         views.add(list, appearanceRow(activity.getString(R.string.language), languageName(appearance.language)) {
-            appearanceChoice(R.string.language, AppLanguage.entries, appearance.language, ::languageName) {
-                onAppearanceChanged(appearance.copy(language = it))
+            appearanceChoice(R.string.language, AppLanguage.entries, currentAppearance().language, ::languageName) {
+                onAppearanceChanged(currentAppearance().copy(language = it))
+            }
+        }, 8)
+        views.add(list, CheckBox(activity).apply {
+            setText(R.string.show_splash_on_launch)
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(colors.ink)
+            minimumHeight = views.dp(52)
+            isChecked = appearance.showSplashOnLaunch
+            setOnCheckedChangeListener { _, checked ->
+                onAppearanceChanged(currentAppearance().copy(showSplashOnLaunch = checked))
             }
         }, 20)
+        return title
     }
 
     private fun showSavedConnections(list: LinearLayout, saved: List<Computer>) {

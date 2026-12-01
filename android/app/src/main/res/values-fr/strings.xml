@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Glissez vers le haut ou le bas pour défiler</string>
     <string name="scroll_label">Défiler</string>
     <string name="appearance">Apparence</string>
+    <string name="show_splash_on_launch">Afficher l’écran de démarrage à l’ouverture</string>
     <string name="language">Langue</string>
     <string name="theme">Thème</string>
     <string name="follow_system">Suivre le système</string>

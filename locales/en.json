@@ -415,6 +415,8 @@
   "Application settings": "Application settings",
   "This PC": "This PC",
   "Reconnect the other PC to edit its application settings.": "Reconnect the other PC to edit its application settings.",
+  "Show splash screen on launch": "Show splash screen on launch",
+  "Show splash screen when opening from tray": "Show splash screen when opening from tray",
   "Show the remote cursor on Windows": "Show the remote cursor on Windows",
   "Adds a pointer only when Windows hides its native cursor while receiving the other PC's mouse. Turn it off to use only the native Windows cursor.": "Adds a pointer only when Windows hides its native cursor while receiving the other PC's mouse. Turn it off to use only the native Windows cursor.",
   "Waiting for the other PC to save the change…": "Waiting for the other PC to save the change…",

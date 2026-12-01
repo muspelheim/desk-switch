@@ -8,6 +8,8 @@ use anyhow::{Context, Result};
 use eframe::egui;
 use std::path::PathBuf;
 
+#[cfg(all(test, debug_assertions))]
+mod tests;
 #[cfg(windows)]
 mod windows_activation;
 
@@ -61,6 +63,8 @@ pub fn run_at(start_hidden: bool, dir: PathBuf) -> Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_title("Desk Switch")
             .with_app_id("com.deskswitch.Desktop")
+            .with_visible(!start_hidden)
+            .with_active(!start_hidden)
             .with_inner_size(size)
             .with_min_inner_size([minimum[0].min(size[0]), minimum[1].min(size[1])])
             .with_icon(icon),
@@ -178,9 +182,10 @@ impl HostedDesktop {
     }
 
     pub(super) fn with_desktop(ctx: &egui::Context, desktop: Desktop, play_splash: bool) -> Self {
-        let splash = (play_splash && !desktop.prefs.reduced_motion)
-            .then(|| Splash::new(ctx))
-            .flatten();
+        let splash =
+            (play_splash && desktop.prefs.show_splash_on_launch && !desktop.prefs.reduced_motion)
+                .then(|| Splash::new(ctx))
+                .flatten();
         Self {
             #[cfg(windows)]
             activation: None,
@@ -216,12 +221,17 @@ impl HostedDesktop {
         }
     }
 
-    fn finish_splash_if_hidden(&mut self, ctx: &egui::Context) {
-        if self.desktop.hidden
-            || self.desktop.quitting
-            || ctx.input(|input| input.viewport().minimized == Some(true))
-        {
+    fn update_splash(&mut self, ctx: &egui::Context) {
+        if self.desktop.hidden || self.desktop.quitting {
             self.splash = None;
+            self.desktop.tray_splash_pending = false;
+        } else if ctx.input(|input| input.viewport().minimized == Some(true)) {
+            self.splash = None;
+        } else if std::mem::take(&mut self.desktop.tray_splash_pending)
+            && self.desktop.prefs.show_splash_from_tray
+            && !self.desktop.prefs.reduced_motion
+        {
+            self.splash = Splash::new(ctx);
         }
     }
 
@@ -248,7 +258,7 @@ impl HostedDesktop {
 impl eframe::App for HostedDesktop {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         eframe::App::logic(&mut self.desktop, ctx, frame);
-        self.finish_splash_if_hidden(ctx);
+        self.update_splash(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -260,7 +270,7 @@ impl eframe::App for HostedDesktop {
 impl software::App for HostedDesktop {
     fn logic(&mut self, ctx: &egui::Context) {
         software::App::logic(&mut self.desktop, ctx);
-        self.finish_splash_if_hidden(ctx);
+        self.update_splash(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui) {

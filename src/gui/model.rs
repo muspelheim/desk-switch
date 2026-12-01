@@ -9,6 +9,8 @@ pub struct Preferences {
     pub language: String,
     pub theme: String,
     pub reduced_motion: bool,
+    pub show_splash_on_launch: bool,
+    pub show_splash_from_tray: bool,
     pub discovery: bool,
     pub autostart: bool,
     pub auto_connect: bool,
@@ -36,6 +38,8 @@ impl Default for Preferences {
             language: crate::i18n::system_language().into(),
             theme: "dark".into(),
             reduced_motion: false,
+            show_splash_on_launch: true,
+            show_splash_from_tray: false,
             discovery: false,
             autostart: true,
             auto_connect: true,
@@ -275,6 +279,8 @@ mod tests {
         assert_eq!(prefs.volume, 25);
         assert!(prefs.muted);
         assert!(!prefs.reduced_motion);
+        assert!(prefs.show_splash_on_launch);
+        assert!(!prefs.show_splash_from_tray);
         let saved = Preferences {
             reduced_motion: true,
             ..prefs

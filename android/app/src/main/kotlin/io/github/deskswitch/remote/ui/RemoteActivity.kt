@@ -102,6 +102,7 @@ class RemoteActivity : ComponentActivity() {
             preview = preview != null,
             currentControls = { screen.controls },
             setControls = screen::setControls,
+            currentAppearance = { model.appearance.value },
             onAppearanceChanged = ::changeAppearance,
             onForget = model::forget,
             onDismiss = { if (preview == null) model.foreground(resumed && !restoreControls) },
@@ -111,7 +112,9 @@ class RemoteActivity : ComponentActivity() {
         }
         applyInsets(views, landscape)
         setContentView(content)
-        if (savedInstanceState == null && preview == null) StartupSplash.attach(this, content)
+        if (savedInstanceState == null && preview == null && model.appearance.value.showSplashOnLaunch) {
+            StartupSplash.attach(this, content)
+        }
         val fixture = preview
         if (fixture == null) {
             observeModels()
@@ -221,7 +224,7 @@ class RemoteActivity : ComponentActivity() {
         if (preview == null) model.foreground(false)
         screen.pointer.suspendInput()
         val saved = preview?.let { listOf(it.computer) } ?: model.state.value.saved
-        controlsSheet.show(model.appearance.value, saved)
+        controlsSheet.show(saved, focusAppearance = preview?.focusesAppearance == true)
     }
 
     private fun restoreSettingsIfRequested() {
@@ -231,8 +234,10 @@ class RemoteActivity : ComponentActivity() {
     }
 
     private fun changeAppearance(appearance: AppearanceSettings) {
-        if (model.appearance.value == appearance) return
+        val previous = model.appearance.value
+        if (previous == appearance) return
         model.setAppearance(appearance)
+        if (previous.theme == appearance.theme && previous.language == appearance.language) return
         restoreControls = true
         controlsSheet.dismiss()
         recreate()

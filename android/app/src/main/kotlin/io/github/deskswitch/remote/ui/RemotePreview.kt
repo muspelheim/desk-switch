@@ -17,8 +17,9 @@ internal class RemotePreview private constructor(private val activity: Activity,
         "192.168.1.20",
         advertisedWorkspaceId = "12".repeat(32),
     )
-    val opensControls get() = name == "settings" || name == "updates"
+    val opensControls get() = name == "settings" || expandsUpdates || focusesAppearance
     val expandsUpdates get() = name == "updates"
+    val focusesAppearance get() = name == "appearance"
 
     fun state(): ScreenState {
         val controls = PointerSettings(mode = if (name == "joystick") PointerMode.JOYSTICK else PointerMode.TOUCHPAD)
@@ -30,7 +31,7 @@ internal class RemotePreview private constructor(private val activity: Activity,
     }
 
     companion object {
-        private val fixtures = setOf("remote", "joystick", "nearby", "settings", "pairing", "updates", "splash")
+        private val fixtures = setOf("remote", "joystick", "nearby", "settings", "pairing", "updates", "appearance", "splash")
 
         fun from(activity: Activity): RemotePreview? =
             if (BuildConfig.DEBUG) activity.intent.getStringExtra("preview")

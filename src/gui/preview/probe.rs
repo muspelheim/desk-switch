@@ -23,11 +23,11 @@ pub(super) fn viewport_probe(
             for (name, action, popup) in [
                 ("both-visible", Action::QuickOpen { x: 1200, y: 400 }, true),
                 ("main-hidden", Action::Hide, true),
-                ("restored", Action::Show, false),
+                ("restored", Action::OpenFromTray, false),
                 ("both-again", Action::QuickOpen { x: 1200, y: 400 }, true),
                 ("popup-closed", Action::QuickClose, false),
                 ("hidden", Action::Hide, false),
-                ("restored-again", Action::Show, false),
+                ("restored-again", Action::OpenFromTray, false),
             ] {
                 crate::gui::tray::dispatch(&send, &ctx, action);
                 std::thread::sleep(Duration::from_secs(2));
@@ -94,7 +94,7 @@ pub(super) fn render_probe(
                         "popup-idle" => Some(Action::QuickOpen { x: 1200, y: 400 }),
                         "main-hidden-popup-idle" => Some(Action::Hide),
                         "hidden" => Some(Action::QuickClose),
-                        "restored-idle" => Some(Action::Show),
+                        "restored-idle" => Some(Action::OpenFromTray),
                         _ => None,
                     };
                     if let Some(action) = action { crate::gui::tray::dispatch(&send, &ctx, action); }

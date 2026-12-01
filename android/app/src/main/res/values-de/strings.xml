@@ -79,6 +79,7 @@
     <string name="scroll_joystick_tooltip">Zum Scrollen nach oben oder unten ziehen</string>
     <string name="scroll_label">Scrollen</string>
     <string name="appearance">Darstellung</string>
+    <string name="show_splash_on_launch">Startbildschirm beim Öffnen anzeigen</string>
     <string name="language">Sprache</string>
     <string name="theme">Design</string>
     <string name="follow_system">Systemstandard</string>
