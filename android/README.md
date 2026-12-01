@@ -31,11 +31,11 @@ Use two fingers to scroll, or tap once and drag on the second touch. A second qu
 <summary>Launch animation</summary>
 
 <p>
-  <img src="../docs/android-startup.png" width="250" alt="Desk Switch Remote launch animation with a monitor and handheld remote">
+  <img src="../docs/android-startup.png" width="250" alt="Android launch scene showing a touchpad signal reaching the desktop pointer">
   <img src="../docs/android-appearance.png" width="250" alt="Android Appearance settings with the splash screen checkbox">
 </p>
 
-Under **Controls → Appearance**, turn off **Show splash screen on launch** to skip the animation. Android still controls its system launch screen. The animation respects the Android motion setting and can be skipped with a tap.
+A touchpad signal reaches the desktop pointer before the workspace opens. Tap to skip the animation, or turn off **Show splash screen on launch** under **Controls → Appearance**. The app also follows Android’s reduced-motion setting and leaves the system launch screen under Android’s control.
 
 </details>
 

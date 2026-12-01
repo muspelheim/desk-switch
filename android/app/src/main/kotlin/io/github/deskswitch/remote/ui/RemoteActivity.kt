@@ -128,7 +128,7 @@ class RemoteActivity : ComponentActivity() {
                     content.post(::openControls)
                 }
                 fixture.name == "splash" -> {
-                    StartupSplash.attach(this, content, preview = true)
+                    StartupSplash.attach(this, content, previewFraction = fixture.splashFraction)
                     fixture.capture(findViewById(android.R.id.content))
                 }
                 else -> fixture.capture(content)

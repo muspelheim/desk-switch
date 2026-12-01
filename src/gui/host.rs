@@ -212,13 +212,13 @@ impl HostedDesktop {
     }
 
     #[cfg(debug_assertions)]
-    pub(super) fn paint_fixed_splash(&self, ui: &egui::Ui, time: f32) -> bool {
-        if let Some(splash) = &self.splash {
-            splash.paint(ui, time);
-            true
-        } else {
-            false
-        }
+    pub(super) fn paint_fixed_splash(
+        &mut self,
+        ui: &mut egui::Ui,
+        time: f32,
+        workspace: impl FnOnce(&mut Desktop, &mut egui::Ui),
+    ) {
+        self.paint_at(ui, time, workspace);
     }
 
     fn update_splash(&mut self, ctx: &egui::Context) {
@@ -241,15 +241,24 @@ impl HostedDesktop {
             .as_mut()
             .and_then(|splash| splash.next(ui.ctx()));
         if let Some(time) = time {
-            if Splash::reveals_workspace(time) {
-                workspace(&mut self.desktop, ui);
-            }
-            if let Some(splash) = &self.splash {
-                splash.paint(ui, time);
-            }
+            self.paint_at(ui, time, workspace);
         } else {
             self.splash = None;
             workspace(&mut self.desktop, ui);
+        }
+    }
+
+    fn paint_at(
+        &mut self,
+        ui: &mut egui::Ui,
+        time: f32,
+        workspace: impl FnOnce(&mut Desktop, &mut egui::Ui),
+    ) {
+        if self.splash.is_none() || Splash::reveals_workspace(time) {
+            workspace(&mut self.desktop, ui);
+        }
+        if let Some(splash) = &self.splash {
+            splash.paint(ui, time);
         }
     }
 }

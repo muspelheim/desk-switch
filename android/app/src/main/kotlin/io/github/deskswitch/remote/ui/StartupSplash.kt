@@ -5,23 +5,24 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 
 /** Reveals the existing Activity content through a finite launch animation. */
 internal object StartupSplash {
-    private const val DURATION_MS = 970L
+    private const val DURATION_MS = 1_180L
     private const val SYSTEM_HANDOFF_FALLBACK_MS = 180L
 
-    fun attach(activity: Activity, root: View, preview: Boolean = false) {
-        if (!preview && !ValueAnimator.areAnimatorsEnabled()) return
+    fun attach(activity: Activity, root: View, previewFraction: Float? = null) {
+        if (previewFraction == null && !ValueAnimator.areAnimatorsEnabled()) return
         val container = root.parent as? ViewGroup ?: return
         val mark = SplashArtwork(root.context)
         val fill = ViewGroup.LayoutParams.MATCH_PARENT
         container.addView(mark, ViewGroup.LayoutParams(fill, fill))
-        if (preview) {
-            mark.fraction = 0.72f
+        if (previewFraction != null) {
+            mark.fraction = previewFraction
             return
         }
 
@@ -49,6 +50,10 @@ internal object StartupSplash {
             override fun onAnimationEnd(animation: Animator) = dismiss()
         })
         mark.setOnClickListener { dismiss() }
+        mark.setOnTouchListener { view, event ->
+            if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
+            true
+        }
         mark.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) = Unit
 

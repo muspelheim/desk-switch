@@ -1,4 +1,4 @@
-//! Draws the splash background, display outlines, and the traveling signal.
+//! Draws the splash background and tracks the pointer across the two workstations.
 
 use super::{ease_out, smooth};
 use eframe::egui::{self, Color32, Mesh, Painter, Pos2, Rect, Stroke, Vec2};
@@ -28,7 +28,7 @@ pub(super) fn backdrop(
     field.add_triangle(0, 2, 3);
     painter.add(field);
 
-    let build = ease_out(0.0, 0.65, time);
+    let build = 0.56 + 0.44 * ease_out(0.0, 0.65, time);
     let impact = smooth(0.62, 0.78, time) - smooth(0.78, 1.12, time);
     glow(
         painter,
@@ -57,102 +57,67 @@ pub(super) fn backdrop(
     }
 }
 
-pub(super) fn handoff(painter: &Painter, center: Pos2, scale: f32, time: f32, opacity: f32) {
-    let opening = ease_out(0.0, 0.64, time);
-    let pulse = smooth(0.17, 1.02, time);
-    let flash = smooth(0.62, 0.78, time) - smooth(0.78, 1.12, time);
-    for (side, tint) in [(-1.0, ICE), (1.0, INDIGO)] {
-        let x = side * (153.0 + 69.0 * (1.0 - opening));
-        let y = side * -30.0;
-        let panel = Rect::from_center_size(
-            center + Vec2::new(x, y) * scale,
-            Vec2::new(197.0, 132.0) * scale,
-        );
-        let brightness = opacity
-            * opening
-            * if side < 0.0 {
-                0.28 - 0.11 * pulse
-            } else {
-                0.13 + 0.34 * pulse + 0.21 * flash
-            };
-        painter.rect_filled(panel, 15, tint.gamma_multiply(brightness * 0.14));
-        painter.rect_stroke(
-            panel,
-            15,
-            Stroke::new(1.0, tint.gamma_multiply(brightness)),
-            egui::StrokeKind::Inside,
-        );
-        let led = panel.left_bottom() + Vec2::new(12.0, -12.0) * scale;
-        painter.circle_filled(led, 2.0 * scale, tint.gamma_multiply(brightness));
-    }
-
-    for (offset, radius_x) in [(0.65, 155.0), (0.73, 220.0)] {
-        let spread = smooth(offset, 1.16, time);
-        let intensity = smooth(offset, offset + 0.11, time) * (1.0 - spread);
-        if intensity > 0.0 {
-            let center = center + Vec2::new(104.0, -21.0) * scale;
-            let points = (0..=46)
-                .map(|step| {
-                    let angle = TAU * step as f32 / 46.0;
-                    let position = Vec2::new(angle.cos() * radius_x, angle.sin() * radius_x * 0.57);
-                    center + position * (0.42 + 0.58 * spread) * scale
-                })
-                .collect();
-            painter.add(egui::Shape::line(
-                points,
-                Stroke::new(0.9, ICE.gamma_multiply(0.36 * intensity * opacity)),
-            ));
-        }
-    }
-}
-
-pub(super) fn signal(painter: &Painter, center: Pos2, scale: f32, time: f32, opacity: f32) {
-    let travel = smooth(0.14, 0.98, time);
-    let energy = smooth(0.15, 0.32, time) * (1.0 - smooth(0.87, 1.08, time)) * opacity;
-    if energy <= 0.0 {
-        return;
-    }
+pub(super) fn handoff(painter: &Painter, stage: Rect, scale: f32, time: f32, opacity: f32) {
+    // These anchors sit on the two displays in the workstation illustration.
+    let anchor = |x, y| stage.min + Vec2::new(stage.width() * x, stage.height() * y);
+    let source = anchor(0.31, 0.46);
+    let target = anchor(0.74, 0.46);
+    let travel = smooth(0.18, 0.89, time);
     let route = |fraction: f32| {
-        let x = -299.0 + 598.0 * fraction;
-        let y = 42.0 - 67.0 * smooth(0.20, 0.86, fraction);
-        center + Vec2::new(x, y) * scale
+        source.lerp(target, fraction)
+            - Vec2::Y * (fraction * std::f32::consts::PI).sin() * 27.0 * scale
     };
     let head = route(travel);
-    for tail in (1..=15).rev() {
-        let distance = (tail - 1) as f32 / 15.0;
-        let strength = energy * (1.0 - distance).powi(2);
-        let start = (travel - tail as f32 * 0.016).max(0.0);
-        let end = (travel - (tail - 1) as f32 * 0.016).max(0.0);
-        painter.line_segment(
-            [route(start), route(end)],
-            Stroke::new(7.0 * scale, ICE.gamma_multiply(strength * 0.15)),
-        );
-        painter.line_segment(
-            [route(start), route(end)],
-            Stroke::new(1.7 * scale, ICE.gamma_multiply(strength * 0.9)),
-        );
-    }
+
+    let activation = smooth(0.72, 0.88, time) * (1.0 - smooth(0.91, 1.14, time));
+    let radius = (20.0 + 37.0 * smooth(0.74, 1.09, time)) * scale;
+    painter.circle_stroke(
+        target,
+        radius,
+        Stroke::new(1.3 * scale, ICE.gamma_multiply(0.56 * activation * opacity)),
+    );
     glow(
         painter,
-        head,
-        Vec2::new(59.0, 22.0) * scale,
-        ICE.gamma_multiply(energy * 0.60),
+        target,
+        Vec2::new(74.0, 57.0) * scale,
+        INDIGO.gamma_multiply(0.51 * activation * opacity),
     );
-    painter.circle_filled(head, 3.2 * scale, Color32::WHITE.gamma_multiply(energy));
-    for index in 0..13_i32 {
-        let phase = (travel * 2.5 + index as f32 * 0.19).fract();
-        let variation = ((index * 17 % 11) - 5) as f32;
-        let point = head
-            + Vec2::new(
-                -phase * (38.0 + index as f32 * 9.0),
-                variation * phase * 7.0,
-            ) * scale;
-        painter.circle_filled(
-            point,
-            (1.8 - phase) * scale,
-            ICE.gamma_multiply(energy * (1.0 - phase) * 0.72),
+
+    let energy = smooth(0.18, 0.32, time) * (1.0 - smooth(0.84, 1.03, time)) * opacity;
+    if energy > 0.0 {
+        for tail in (1..=15).rev() {
+            let distance = (tail - 1) as f32 / 15.0;
+            let strength = energy * (1.0 - distance).powi(2);
+            let start = (travel - tail as f32 * 0.014).max(0.0);
+            let end = (travel - (tail - 1) as f32 * 0.014).max(0.0);
+            let segment = [route(start), route(end)];
+            painter.line_segment(
+                segment,
+                Stroke::new(9.0 * scale, ICE.gamma_multiply(strength * 0.17)),
+            );
+            painter.line_segment(
+                segment,
+                Stroke::new(2.0 * scale, ICE.gamma_multiply(strength)),
+            );
+        }
+        glow(
+            painter,
+            head,
+            Vec2::new(47.0, 27.0) * scale,
+            ICE.gamma_multiply(energy * 0.69),
         );
     }
+
+    painter.add(egui::Shape::convex_polygon(
+        [Vec2::ZERO, Vec2::new(4.0, 20.0), Vec2::new(16.0, 11.0)]
+            .map(|point| head + point * scale)
+            .to_vec(),
+        Color32::from_rgb(240, 248, 255).gamma_multiply(opacity),
+        Stroke::new(
+            1.0 * scale,
+            Color32::from_rgb(12, 21, 43).gamma_multiply(opacity),
+        ),
+    ));
 }
 
 /// Paints a soft ellipse with a small mesh and a transparent perimeter.

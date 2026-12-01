@@ -3,6 +3,7 @@
 mod capture;
 mod fixture;
 mod probe;
+mod sequence;
 
 use self::{
     capture::Capture,
@@ -42,6 +43,29 @@ struct PreviewApp {
     frames: std::sync::Arc<std::sync::atomic::AtomicU64>,
     causes: std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, u64>>>,
     capture: Option<Capture>,
+    sequence: Option<sequence::Sequence>,
+}
+
+impl PreviewApp {
+    fn tick_capture(&mut self, ctx: &egui::Context) {
+        if let Some(capture) = &mut self.capture {
+            capture.tick(ctx, &mut self.desktop.desktop);
+        }
+        if self
+            .sequence
+            .as_mut()
+            .is_some_and(|record| record.tick(ctx))
+        {
+            self.desktop.desktop.quitting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    fn request_sequence_frame(&mut self, ctx: &egui::Context) {
+        if let Some(sequence) = &mut self.sequence {
+            sequence.request(ctx);
+        }
+    }
 }
 
 impl eframe::App for PreviewApp {
@@ -86,9 +110,7 @@ impl eframe::App for PreviewApp {
     }
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         eframe::App::logic(&mut self.desktop, ctx, frame);
-        if let Some(capture) = &mut self.capture {
-            capture.tick(ctx, &mut self.desktop.desktop);
-        }
+        self.tick_capture(ctx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         {
@@ -99,12 +121,14 @@ impl eframe::App for PreviewApp {
         }
         self.frames
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if !self
-            .fixed_splash
-            .is_some_and(|time| self.desktop.paint_fixed_splash(ui, time))
-        {
+        if let Some(time) = self.fixed_splash {
+            self.desktop.paint_fixed_splash(ui, time, |desktop, ui| {
+                eframe::App::ui(desktop, ui, frame);
+            });
+        } else {
             eframe::App::ui(&mut self.desktop, ui, frame);
         }
+        self.request_sequence_frame(ui.ctx());
     }
 }
 
@@ -136,6 +160,16 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
     let (capture_send, capture_result) = std::sync::mpsc::sync_channel(1);
     let capturing = capture_path.is_some();
     let play_splash = case == "shared-four-splash";
+    let sequence_path = std::env::var_os("DESK_SWITCH_CAPTURE_SEQUENCE").map(PathBuf::from);
+    if let Some(directory) = &sequence_path {
+        anyhow::ensure!(
+            play_splash && directory.is_absolute() && !capturing,
+            "sequence capture needs the splash fixture and a new absolute output directory"
+        );
+        anyhow::ensure!(!directory.exists(), "sequence output already exists");
+    }
+    let recording = sequence_path.is_some();
+    let (sequence_send, sequence_result) = std::sync::mpsc::sync_channel(1);
     let fixed_splash = if capturing && play_splash {
         let time = std::env::var("DESK_SWITCH_PREVIEW_SPLASH_TIME")
             .ok()
@@ -143,8 +177,8 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
             .transpose()?
             .unwrap_or(0.80);
         anyhow::ensure!(
-            time.is_finite() && time >= 0.0 && !Splash::reveals_workspace(time),
-            "capture time must be in the splash-only phase"
+            Splash::valid_sample_time(time),
+            "capture time must be inside the splash sequence"
         );
         Some(time)
     } else {
@@ -153,7 +187,9 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Desk Switch")
-            .with_active(!capturing && std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_none())
+            .with_active(
+                !capturing && !recording && std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_none(),
+            )
             .with_inner_size(if case.starts_with("shared-four-file-progress") {
                 [
                     480.0,
@@ -184,7 +220,8 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
             }),
         ..Default::default()
     };
-    let offscreen = capturing || std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_some();
+    let offscreen =
+        capturing || recording || std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_some();
     if offscreen {
         options.viewport = options.viewport.with_position([-15_000.0, -15_000.0]);
     }
@@ -202,7 +239,7 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
     let case = case.to_owned();
     run_native_preview(options, move |ctx, backend| {
         eprintln!("Desk Switch preview renderer: {backend}");
-        let mode = if capturing {
+        let mode = if capturing || recording {
             LaunchMode::Capture
         } else {
             LaunchMode::Window
@@ -251,12 +288,19 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
             frames,
             causes,
             capture: capture_path.map(|output| Capture::new(output, capture_send)),
+            sequence: recording.then(|| sequence::Sequence::new(sequence_send)),
         })
     })?;
     if capturing {
         capture_result
             .recv_timeout(std::time::Duration::from_secs(1))?
             .map_err(anyhow::Error::msg)?;
+    }
+    if let Some(directory) = &sequence_path {
+        let frames = sequence_result
+            .recv_timeout(std::time::Duration::from_secs(1))?
+            .map_err(anyhow::Error::msg)?;
+        sequence::save(directory, frames)?;
     }
     Ok(())
 }
@@ -314,9 +358,7 @@ impl super::software::App for PreviewApp {
 
     fn logic(&mut self, ctx: &egui::Context) {
         super::software::App::logic(&mut self.desktop, ctx);
-        if let Some(capture) = &mut self.capture {
-            capture.tick(ctx, &mut self.desktop.desktop);
-        }
+        self.tick_capture(ctx);
     }
     fn ui(&mut self, ui: &mut egui::Ui) {
         for cause in ui.ctx().repaint_causes() {
@@ -329,12 +371,13 @@ impl super::software::App for PreviewApp {
         }
         self.frames
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if !self
-            .fixed_splash
-            .is_some_and(|time| self.desktop.paint_fixed_splash(ui, time))
-        {
+        if let Some(time) = self.fixed_splash {
+            self.desktop
+                .paint_fixed_splash(ui, time, super::software::App::ui);
+        } else {
             super::software::App::ui(&mut self.desktop, ui);
         }
+        self.request_sequence_frame(ui.ctx());
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         eframe::App::raw_input_hook(self, ctx, input);

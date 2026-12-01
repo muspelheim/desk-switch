@@ -3,8 +3,12 @@ package io.github.deskswitch.remote.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -12,22 +16,44 @@ import android.view.View
 import androidx.core.content.ContextCompat
 import io.github.deskswitch.remote.R
 
-/** Draws the monitor and remote handoff in portrait and landscape. */
+/** Draws a touchpad signal reaching the desktop and activating its pointer. */
 internal class SplashArtwork(context: Context) : View(context) {
-    private val emblem = checkNotNull(ContextCompat.getDrawable(context, R.drawable.remote_brand_mark))
+    private val scene = checkNotNull(ContextCompat.getDrawable(context, R.drawable.remote_splash_scene))
+    private val emblem = checkNotNull(ContextCompat.getDrawable(context, R.drawable.remote_brand_mark)).mutate().apply {
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.65f) })
+    }
     private val title = context.getString(R.string.app_name)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = 0xFFF1F2FF.toInt()
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 26f
+        val titleWidth = measureText(title)
+        if (titleWidth > 270f) textSize *= 270f / titleWidth
     }
+    private val route = Path().apply {
+        moveTo(113f, 0f)
+        cubicTo(97f, -72f, 28f, -76f, -58f, -24f)
+    }
+    private val cursor = Path().apply {
+        moveTo(-58f, -24f)
+        lineTo(-53f, -5f)
+        lineTo(-49f, -11f)
+        lineTo(-41f, -13f)
+        close()
+    }
+    private val routeMeasure = PathMeasure(route, false)
+    private val sweep = Path()
+    private val signalPosition = FloatArray(2)
+    private var scale = 0f
+    private var centerX = 0f
+    private var centerY = 0f
     private var backdrop: Shader? = null
     private var halo: Shader? = null
     var fraction = 0f
         set(value) {
             field = value
-            alpha = 1f - smooth(0.78f, 1f, value)
             invalidate()
         }
 
@@ -37,16 +63,24 @@ internal class SplashArtwork(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
-        val unit = minOf(w, h).toFloat() / 360f
-        backdrop = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF151B31.toInt(), 0xFF0C1120.toInt(), Shader.TileMode.CLAMP)
-        halo = RadialGradient(w / 2f, h * 0.44f, 155f * unit, 0x77405EC8, 0x00405EC8, Shader.TileMode.CLAMP)
+        scale = minOf(w, h).toFloat() / 360f
+        centerX = w / 2f
+        centerY = h * 0.44f
+        backdrop = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF151A2D.toInt(), 0xFF10131F.toInt(), Shader.TileMode.CLAMP)
+        halo = RadialGradient(centerX, centerY, 170f * scale, 0x885B60AE.toInt(), 0x005B60AE, Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val scale = minOf(width, height).toFloat() / 360f
         if (scale <= 0f) return
-        val centerX = width / 2f
-        val centerY = height * 0.44f
+        val arrival = smooth(0.54f, 0.74f, fraction)
+        val handoff = smooth(0.78f, 1f, fraction)
+        val wipe = handoff * width
+        val edge = width - wipe
+        canvas.save()
+        if (wipe > 0f) {
+            canvas.clipRect(0f, 0f, edge, height.toFloat())
+            canvas.translate(-wipe * 0.19f, 0f)
+        }
         paint.style = Paint.Style.FILL
         paint.alpha = 255
         paint.shader = backdrop
@@ -55,49 +89,77 @@ internal class SplashArtwork(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         paint.shader = null
 
-        val reveal = smooth(0f, 0.54f, fraction)
-        val travel = smooth(0.08f, 0.79f, fraction)
         canvas.save()
         canvas.translate(centerX, centerY)
         canvas.scale(scale, scale)
-        panels(canvas, reveal)
-        signal(canvas, travel)
-        val size = 149f + reveal * 17f
-        val halfHeight = size * emblem.intrinsicHeight / emblem.intrinsicWidth / 2f
-        emblem.alpha = ((0.44f + 0.56f * reveal) * 255f).toInt()
-        emblem.setBounds((-size / 2f).toInt(), (-halfHeight).toInt(), (size / 2f).toInt(), halfHeight.toInt())
-        emblem.draw(canvas)
-        caption.textSize = 31f
-        caption.alpha = (smooth(0.22f, 0.72f, fraction) * 255f).toInt()
-        canvas.drawText(title, 0f, 103f + (1f - reveal) * 11f, caption)
+        canvas.save()
+        canvas.translate(0f, -12f * arrival)
+        val approach = 0.94f + 0.06f * smooth(0.02f, 0.62f, fraction)
+        canvas.scale(approach, approach)
+        scene.setBounds(-165, -110, 165, 110)
+        scene.draw(canvas)
+        signal(canvas, smooth(0.08f, 0.65f, fraction), arrival)
         canvas.restore()
-    }
-
-    private fun panels(canvas: Canvas, reveal: Float) {
-        val spread = 26f * (1f - reveal)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.9f
-        paint.color = 0xFF59DDD8.toInt()
-        paint.alpha = (107f * reveal).toInt()
-        canvas.drawRoundRect(-139f - spread, -39f, -23f - spread, 37f, 13f, 13f, paint)
-        paint.color = 0xFF9BA7FF.toInt()
-        paint.alpha = (141f * reveal).toInt()
-        canvas.drawRoundRect(27f + spread, -51f, 139f + spread, 23f, 13f, 13f, paint)
-    }
-
-    private fun signal(canvas: Canvas, travel: Float) {
-        val x = -148f + 296f * travel
-        val strength = smooth(0.04f, 0.27f, travel) * (1f - smooth(0.85f, 1f, travel))
-        val y = 14f - 18f * travel
-        paint.style = Paint.Style.FILL
-        for (index in 10 downTo 1) {
-            paint.color = 0xFF85D5FF.toInt()
-            paint.alpha = ((11 - index) * 16f * strength).toInt()
-            canvas.drawCircle(x - index * 6f, y + index * 0.34f, 1.8f - index * 0.1f, paint)
+        brand(canvas)
+        canvas.restore()
+        canvas.restore()
+        if (handoff > 0f && handoff < 1f) {
+            paint.style = Paint.Style.FILL
+            paint.color = 0xFFACB8FF.toInt()
+            paint.alpha = ((1f - handoff) * 160f).toInt()
+            canvas.drawRect((edge - 1.5f * scale).coerceAtLeast(0f), 0f, edge, height.toFloat(), paint)
         }
-        paint.color = Color.WHITE
-        paint.alpha = (255f * strength).toInt()
-        canvas.drawCircle(x, y, 3f, paint)
+    }
+
+    private fun brand(canvas: Canvas) {
+        val brandWidth = 22f
+        val offset = (brandWidth + 9f) / 2f
+        val brandLeft = -caption.measureText(title) / 2f - offset
+        emblem.setBounds(brandLeft.toInt(), 126, (brandLeft + brandWidth).toInt(), 141)
+        emblem.draw(canvas)
+        canvas.drawText(title, offset, 143f, caption)
+    }
+
+    private fun signal(canvas: Canvas, travel: Float, arrival: Float) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = 0xFF93A2D6.toInt()
+        paint.alpha = 104
+        canvas.drawPath(route, paint)
+        val lead = routeMeasure.length * travel
+        if (lead > 0f) {
+            sweep.rewind()
+            routeMeasure.getSegment(0f, lead, sweep, true)
+            paint.color = 0xFFA6B6FF.toInt()
+            paint.alpha = (128f - arrival * 32f).toInt()
+            canvas.drawPath(sweep, paint)
+            sweep.rewind()
+            routeMeasure.getSegment((lead - 50f).coerceAtLeast(0f), lead, sweep, true)
+            paint.strokeWidth = 2.5f
+            paint.color = 0xFFCED3FF.toInt()
+            paint.alpha = (244f - arrival * 106f).toInt()
+            canvas.drawPath(sweep, paint)
+        }
+        if (travel > 0f && travel < 1f && routeMeasure.getPosTan(lead, signalPosition, null)) {
+            paint.style = Paint.Style.FILL
+            paint.color = 0xFFBEC9FF.toInt()
+            paint.alpha = 80
+            canvas.drawCircle(signalPosition[0], signalPosition[1], 6f, paint)
+            paint.color = Color.WHITE
+            canvas.drawCircle(signalPosition[0], signalPosition[1], 3f, paint)
+        }
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.5f
+        paint.color = 0xFFCCD3FF.toInt()
+        paint.alpha = (230f * (1f - travel)).toInt()
+        canvas.drawCircle(113f, 0f, 5f + travel * 14f, paint)
+        paint.color = 0xFFE0D2FF.toInt()
+        paint.alpha = (arrival * 190f * (1f - smooth(0.76f, 0.92f, fraction))).toInt()
+        canvas.drawCircle(-58f, -24f, 7f + arrival * 16f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFF4EDFF.toInt()
+        paint.alpha = (arrival * 255f).toInt()
+        canvas.drawPath(cursor, paint)
     }
 }
 

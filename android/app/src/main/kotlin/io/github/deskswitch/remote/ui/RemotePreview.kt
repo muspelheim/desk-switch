@@ -20,6 +20,9 @@ internal class RemotePreview private constructor(private val activity: Activity,
     val opensControls get() = name == "settings" || expandsUpdates || focusesAppearance
     val expandsUpdates get() = name == "updates"
     val focusesAppearance get() = name == "appearance"
+    val splashFraction: Float
+        get() = activity.intent.getFloatExtra("splash-fraction", 0.65f)
+            .takeIf { it in 0f..1f } ?: 0.65f
 
     fun state(): ScreenState {
         val controls = PointerSettings(mode = if (name == "joystick") PointerMode.JOYSTICK else PointerMode.TOUCHPAD)
