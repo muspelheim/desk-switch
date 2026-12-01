@@ -47,6 +47,10 @@ pub trait App {
     fn ui(&mut self, ui: &mut egui::Ui);
     fn shutdown(&mut self) {}
     fn raw_input_hook(&mut self, _: &Context, _: &mut egui::RawInput) {}
+    #[cfg(windows)]
+    fn observes_global_input(&self) -> bool {
+        true
+    }
 }
 
 struct Wake {
@@ -752,9 +756,10 @@ impl ApplicationHandler<Wake> for Host {
 
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, _event: DeviceEvent) {
         #[cfg(windows)]
-        if self.device_listening {
-            let delay =
-                super::activity::record(&self.ctx, _event, self.started.elapsed().as_secs_f64());
+        if self.device_listening
+            && let Some(delay) =
+                super::activity::record(&self.ctx, _event, self.started.elapsed().as_secs_f64())
+        {
             for (id, view) in &self.views {
                 if view.desired_visible
                     && view.input_feedback
@@ -796,6 +801,12 @@ impl ApplicationHandler<Wake> for Host {
         let visible = self.views.values().any(|v| {
             v.desired_visible && v.input_feedback && v.window.is_minimized() != Some(true)
         });
+        #[cfg(windows)]
+        let visible = visible
+            && self
+                .app
+                .as_ref()
+                .is_some_and(|app| app.observes_global_input());
         if visible != self.device_listening {
             self.device_listening = visible;
             event_loop.listen_device_events(if visible {

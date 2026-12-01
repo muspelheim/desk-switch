@@ -994,5 +994,9 @@
   "Device protocol mismatch: this PC {} (protocol {}), other PC does not report a device protocol. Update that PC.": "Nicht kompatible Geräteprotokolle: dieser PC {} (Protokoll {}), der andere PC meldet kein Geräteprotokoll. Aktualisieren Sie den anderen PC.",
   "Tray device popup": "Geräte-Popup im Infobereich",
   "Repair tray popup": "Popup im Infobereich reparieren",
-  "Check tray integration": "Integration im Infobereich prüfen"
+  "Check tray integration": "Integration im Infobereich prüfen",
+  "Connected through": "Verbunden über",
+  "Phone remote": "Smartphone-Fernbedienung",
+  "Phone remotes": "Smartphone-Fernbedienungen",
+  "Enable native keyboard and mouse": "Native Tastatur- und Mauseingabe aktivieren"
 }

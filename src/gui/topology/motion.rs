@@ -1,6 +1,6 @@
 //! Finite reversible feedback envelopes; settled and hidden views need no clock.
 use super::super::activity::Activity;
-use eframe::egui;
+use eframe::egui::{self, Vec2};
 
 const APPEAR: f64 = 0.18;
 const DISAPPEAR: f64 = 0.55;
@@ -284,4 +284,67 @@ mod tests {
         assert_eq!(fade.update(true, 3600.0), 0.0);
         assert!(fade.update(true, 3600.06) < 0.5);
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct MouseWave {
+    pub(super) angle: f32,
+    pub(super) opacity: f32,
+    pub(super) updated: f64,
+    pub(super) fade: Fade,
+}
+impl MouseWave {
+    pub(super) fn update(&mut self, direction: Vec2, active_until: f64, now: f64) {
+        if now - self.updated > 1.2 {
+            self.fade = Fade::default();
+        }
+        let dt = (now - self.updated).clamp(0.0, 0.1) as f32;
+        self.updated = now;
+        if direction.length_sq() > 0.5 {
+            // Follow the shortest arc, including across the -PI/PI boundary.
+            let difference = (direction.angle() - self.angle + std::f32::consts::PI)
+                .rem_euclid(std::f32::consts::TAU)
+                - std::f32::consts::PI;
+            self.angle += difference * (1.0 - (-dt / 0.18).exp());
+        }
+        self.opacity = self.fade.update_until(active_until, now);
+    }
+}
+
+pub(super) fn mouse_wave(ui: &egui::Ui, activity: &Activity, now: f64) -> MouseWave {
+    let id = ui
+        .make_persistent_id("mouse-wave-follow")
+        .with(ui.ctx().viewport_id());
+    ui.ctx().data_mut(|data| {
+        let mut wave = data.get_temp::<MouseWave>(id).unwrap_or(MouseWave {
+            angle: activity.direction.angle(),
+            opacity: 0.0,
+            updated: now,
+            fade: Fade::default(),
+        });
+        wave.update(activity.direction, activity.moved + 0.65, now);
+        data.insert_temp(id, wave);
+        wave
+    })
+}
+
+pub(super) fn phone_phase(
+    ui: &egui::Ui,
+    until: f64,
+    now: f64,
+    enabled: bool,
+) -> (Option<Phase>, bool) {
+    let id = ui
+        .make_persistent_id("phone-source-transition")
+        .with(ui.ctx().viewport_id());
+    ui.ctx().data_mut(|data| {
+        let state = data.get_temp_mut_or_default::<(Fade, f64)>(id);
+        if !enabled || now - state.1 > 1.2 {
+            state.0 = Fade::default();
+        }
+        state.1 = now;
+        let opacity = state.0.update_until(if enabled { until } else { now }, now);
+        let animating = enabled && (state.0.pending() || opacity > 0.0);
+        (animating.then_some(Phase { time: now, opacity }), animating)
+    })
 }

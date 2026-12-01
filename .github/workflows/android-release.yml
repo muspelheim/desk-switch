@@ -2,8 +2,16 @@ name: Android prerelease
 
 on:
   push:
+    branches: [main]
+    paths: [android/release/publish-request.json]
     tags:
       - 'android-remote-v*'
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Expected commit of the Android release tag
+        required: true
+        type: string
 
 permissions: {}
 
@@ -16,8 +24,82 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  request:
+    if: github.repository == 'siarheisinelnikau/desk-switch' && github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &release_metadata
+        name: Validate the Android release tag and source version
+        id: metadata
+        env:
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo '::error::The Android release tag does not match the requested commit.'
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tag=$(python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          request = json.loads(Path('android/release/publish-request.json').read_text())
+          tag = request['tag'] if isinstance(request, dict) and request.keys() == {'tag'} else None
+          if not isinstance(tag, str) or re.fullmatch(r'android-remote-v[0-9.]+', tag) is None:
+              raise SystemExit('Expected a single Android release tag')
+          print(tag)
+          PY
+            )
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+          version="${tag#android-remote-v}"
+          [[ "$tag" == "android-remote-v$version" && "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          gradle_file=android/app/build.gradle.kts
+          code=$(sed -nE 's/^[[:space:]]*versionCode = ([1-9][0-9]*)$/\1/p' "$gradle_file")
+          name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' "$gradle_file")
+          [[ "$code" =~ ^[1-9][0-9]*$ && "$name" == "$version-experimental" ]]
+          test -s "android/release/$version.md"
+          printf 'tag=%s\nversion=%s\ncode=%s\n' "$tag" "$version" "$code" >> "$GITHUB_OUTPUT"
+      - name: Create the tag and start its Android release workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG"
+          if ! tagged_sha=$(gh api "$endpoint" --jq '.object.sha' 2>/dev/null); then
+            if gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null; then
+              tagged_sha="$GITHUB_SHA"
+            else
+              tagged_sha=$(gh api "$endpoint" --jq '.object.sha')
+            fi
+          fi
+          if [[ "$tagged_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Android release tag $TAG already exists at a different object."
+            exit 1
+          fi
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [[ "$draft" == false ]]; then
+              echo "Android release $TAG is already published."
+              exit 0
+            fi
+            echo "::error::An Android release draft already exists for $TAG."
+            exit 1
+          fi
+          # A token-created tag does not emit a new Actions run through push.
+          gh workflow run android-release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f "source_sha=$GITHUB_SHA"
+
   build:
-    if: github.repository == 'siarheisinelnikau/desk-switch' && !github.event.deleted
+    if: github.repository == 'siarheisinelnikau/desk-switch' && startsWith(github.ref, 'refs/tags/android-remote-v') && !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -30,17 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate the Android release tag and source version
-        id: metadata
-        run: |
-          version="${GITHUB_REF_NAME#android-remote-v}"
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          gradle_file=android/app/build.gradle.kts
-          code=$(sed -nE 's/^[[:space:]]*versionCode = ([1-9][0-9]*)$/\1/p' "$gradle_file")
-          name=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' "$gradle_file")
-          [[ "$code" =~ ^[1-9][0-9]*$ && "$name" == "$version-experimental" ]]
-          test -s "android/release/$version.md"
-          printf 'version=%s\ncode=%s\n' "$version" "$code" >> "$GITHUB_OUTPUT"
+      - *release_metadata
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin

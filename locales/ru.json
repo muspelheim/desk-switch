@@ -994,5 +994,9 @@
   "Device protocol mismatch: this PC {} (protocol {}), other PC does not report a device protocol. Update that PC.": "Несовместимые протоколы устройств: этот ПК {} (протокол {}), другой ПК не сообщает протокол устройств. Обновите другой ПК.",
   "Tray device popup": "Попап устройств из трея",
   "Repair tray popup": "Восстановить попап из трея",
-  "Check tray integration": "Проверить интеграцию трея"
+  "Check tray integration": "Проверить интеграцию трея",
+  "Connected through": "Подключён через",
+  "Phone remote": "Пульт с телефона",
+  "Phone remotes": "Пульты с телефона",
+  "Enable native keyboard and mouse": "Включить нативный ввод с клавиатуры и мыши"
 }

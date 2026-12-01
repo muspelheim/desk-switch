@@ -1,7 +1,38 @@
 //! Temporary state, in-memory queues and authenticated loopback only. These
 //! fixtures never publish a native clipboard, mount a provider or open a GUI.
-use super::*;
-use std::fs;
+use super::super::{
+    ACTIVE, ClipboardEvent, Command, Peer, Phase, TrustSnapshot,
+    control::cancel_job,
+    job_id, new_id,
+    protocol::{self, Description, DescriptorKind, Kind, Manifest, Packet, Stamp},
+};
+use super::{
+    Core, Fetch, OFFER_GRACE, Operation, PasteIntent, Provider, RemoteState, Session, State,
+    begin_capture, capture, disable, incoming_offer, native_result, offers::register_remote_offer,
+    published, retired_remote, storage, test_remote_count, transport,
+};
+use crate::{
+    config,
+    group::clipboard_files::{
+        Selection,
+        provider::{CompletionSupport, DemandProvider, NativeResult},
+    },
+};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fs,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+use tokio::{
+    net::TcpListener,
+    sync::{Semaphore, mpsc},
+};
 
 struct Harness {
     root: PathBuf,
@@ -44,7 +75,7 @@ impl Harness {
             jobs: Mutex::new(BTreeMap::new()),
             clipboard: Mutex::new(VecDeque::new()),
             latest: Mutex::new(None),
-            ctx: egui::Context::default(),
+            wake_desktop: Box::new(|| {}),
             slots: Arc::new(Semaphore::new(ACTIVE)),
             prepare: Arc::new(Semaphore::new(1)),
             stopping: AtomicBool::new(false),

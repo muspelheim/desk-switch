@@ -1,5 +1,5 @@
 use super::Desktop;
-use crate::workspace::management::{self, Application, Message, State, Update};
+use crate::workspace::management::{self, Application, Message, State};
 use anyhow::{Result, ensure};
 use eframe::egui;
 use std::time::{Duration, Instant};
@@ -32,27 +32,7 @@ impl Desktop {
     pub(super) fn local_management(&self) -> State {
         State {
             application: self.local_application(),
-            update: Update {
-                version: self.update_version.clone(),
-                channel_version: self.update_channel_version.clone(),
-                ready: self.update_ready,
-                prepared: self.prepared_update.is_some()
-                    || (self.update_ready && self.candidate_update.is_none()),
-                independent_install: true,
-                checking: self.update_job.is_some(),
-                installing: self.install_pending
-                    || self.install_job.is_some()
-                    || self
-                        .paired_update
-                        .as_ref()
-                        .is_some_and(|update| update.handed_off),
-                failed: self.update_failed,
-                status: management::status_text(self.update_status.clone(), 2048),
-                progress: self
-                    .update_job
-                    .as_ref()
-                    .and_then(crate::updater::Job::progress),
-            },
+            update: self.local_update_snapshot(),
         }
     }
     pub(super) fn apply_application(
@@ -225,7 +205,7 @@ impl Desktop {
         }
         let result = (|| {
             ensure!(
-                !self.quitting && !self.install_pending && self.install_job.is_none(),
+                !self.quitting && !self.local_update.installing(),
                 "This PC is installing an update"
             );
             match message {
@@ -235,10 +215,10 @@ impl Desktop {
                         "Another update operation is already in progress."
                     );
                     ensure!(
-                        self.update_ready && self.update_version.as_ref() == Some(&version),
+                        self.local_update.ready() && self.local_update.version() == Some(&version),
                         "Check for updates on this computer first."
                     );
-                    if self.prepared_update.is_none() {
+                    if !self.local_update.has_prepared_installer() {
                         self.prepare_update(version, ctx);
                     }
                 }
@@ -313,7 +293,7 @@ impl Desktop {
 impl Desktop {
     pub(super) fn start_monitor_read(&mut self, monitor: &str, ctx: &egui::Context) -> Result<()> {
         ensure!(
-            !self.quitting && !self.install_pending && self.install_job.is_none(),
+            !self.quitting && !self.local_update.installing(),
             "This PC is installing an update"
         );
         let busy = self.query.is_some()
@@ -369,7 +349,7 @@ impl Desktop {
             "Wait for the current installer operation to finish"
         );
         ensure!(
-            !self.quitting && !self.install_pending && self.install_job.is_none(),
+            !self.quitting && !self.local_update.installing(),
             "This PC is installing an update"
         );
         self.cable_job = Some(if installing {

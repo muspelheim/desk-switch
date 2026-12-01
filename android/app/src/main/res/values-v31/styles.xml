@@ -1,0 +1,11 @@
+<resources>
+    <style name="AppTheme" parent="AppThemeBase">
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">#10131F</item>
+    </style>
+    <style name="LightAppTheme" parent="LightAppThemeBase">
+        <item name="android:navigationBarColor">#EEF1FA</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">#10131F</item>
+    </style>
+</resources>

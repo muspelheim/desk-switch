@@ -52,19 +52,9 @@ impl RemoteUpdate {
     }
 }
 
-#[derive(PartialEq)]
-pub(super) enum DownloadAction {
-    Install,
-    Pair,
-}
-
 impl Desktop {
     pub(super) fn update_action_busy(&self) -> bool {
-        self.paired_update.is_some()
-            || self.update_job.is_some()
-            || self.install_job.is_some()
-            || self.install_pending
-            || self.quitting
+        self.paired_update.is_some() || self.local_update.busy() || self.quitting
     }
 
     pub(super) fn update_target_busy(&self, target: &str) -> bool {
@@ -77,7 +67,7 @@ impl Desktop {
                 .get(target)
                 .is_some_and(|update| update.pending_version().is_some())
             || (self.group.update_target.as_deref() == Some(target)
-                && (self.download_action == Some(DownloadAction::Pair)
+                && (self.local_update.downloading_for_pair()
                     || self
                         .paired_update
                         .as_ref()
@@ -107,7 +97,7 @@ impl Desktop {
 
     pub(super) fn install_selected_update(&mut self, target: &str, ctx: &egui::Context) {
         if target == self.public_key {
-            if !self.accept_update_action() || !self.update_ready {
+            if !self.accept_update_action() || !self.local_update.ready() {
                 return;
             }
             self.update_confirmation = false;
@@ -133,7 +123,7 @@ impl Desktop {
     }
 
     pub(super) fn install_update(&mut self, ctx: &egui::Context) {
-        if !self.update_ready {
+        if !self.local_update.ready() {
             self.start_remote_update();
             return;
         }
@@ -141,15 +131,15 @@ impl Desktop {
             return;
         }
         if self.pair.remote.is_some()
-            && (self.prepared_update.is_some() || self.candidate_update.is_some())
-            && self.update_version.is_some()
+            && (self.local_update.has_prepared_installer() || self.local_update.has_candidate())
+            && self.local_update.version().is_some()
             && self.pair.remote.as_ref().is_some_and(|remote| {
                 remote.management.is_some()
                     && remote.version.as_ref().is_some_and(|installed| {
                         semver::Version::parse(&installed.app).ok()
                             < self
-                                .update_version
-                                .as_deref()
+                                .local_update
+                                .version()
                                 .and_then(|v| semver::Version::parse(v).ok())
                     })
             })
@@ -236,14 +226,13 @@ impl Desktop {
         if self.update_target_busy(&remote.key) {
             return;
         }
-        let Some(version) = self.update_version.clone() else {
+        let Some(version) = self.local_update.version().map(str::to_owned) else {
             return;
         };
         self.group.update_target = Some(remote.key.clone());
-        if self.prepared_update.is_none() {
-            if self.candidate_update.is_some() {
-                self.download_action = Some(DownloadAction::Pair);
-                self.prepare_update(version, ctx);
+        if !self.local_update.has_prepared_installer() {
+            if self.local_update.has_candidate() {
+                self.prepare_pair_update(version, ctx);
             } else {
                 self.notice = Some((
                     "Paired installation requires the installed application edition.".into(),
@@ -300,7 +289,7 @@ impl Desktop {
         else {
             return;
         };
-        let result = if self.update_action_busy() || self.download_action.is_some() {
+        let result = if self.update_action_busy() || self.local_update.downloading() {
             Err(anyhow::anyhow!(
                 "Another update operation is already in progress."
             ))
@@ -318,8 +307,8 @@ impl Desktop {
                     self.page = super::Page::Application;
                     self.action(Action::Show, ctx);
                 }
-                let effects = if self.prepared_update.is_some()
-                    && self.update_version.as_deref() == Some(&version)
+                let effects = if self.local_update.has_prepared_installer()
+                    && self.local_update.version() == Some(&version)
                 {
                     self.paired_update.as_mut().unwrap().prepared(&version)
                 } else {
@@ -439,8 +428,8 @@ impl Desktop {
 
     pub(super) fn paired_download_ready(&mut self, ctx: &egui::Context) {
         if let Some(coordinator) = &mut self.paired_update {
-            let effects = if self.prepared_update.is_some() {
-                coordinator.prepared(self.update_version.as_deref().unwrap_or_default())
+            let effects = if self.local_update.has_prepared_installer() {
+                coordinator.prepared(self.local_update.version().unwrap_or_default())
             } else {
                 coordinator.fail(
                     "Paired installation requires the installed .deb or Windows .exe edition."
@@ -479,7 +468,7 @@ impl Desktop {
                     }
                 }
                 Effect::Install => {
-                    if self.prepared_update.is_some() {
+                    if self.local_update.has_prepared_installer() {
                         self.begin_install_update(ctx);
                     } else {
                         self.fail_paired_update(
@@ -491,10 +480,8 @@ impl Desktop {
                 }
                 Effect::Quit => self.action(Action::Quit, ctx),
                 Effect::Error(error) => {
-                    self.update_status = error.clone();
+                    self.local_update.record_pair_failure(error.clone());
                     self.notice = Some((error, true));
-                    self.update_ready =
-                        self.prepared_update.is_some() || self.candidate_update.is_some();
                 }
                 Effect::PeerRestart(_) => {
                     unreachable!("Local coordinator reported a remote-only restart")
@@ -506,16 +493,16 @@ impl Desktop {
             self.group.update_target = None;
         }
         if let Some(coordinator) = &self.paired_update {
-            self.update_status = format!(
+            self.local_update.set_status(format!(
                 "{}: {}",
                 coordinator.version,
                 crate::i18n::tr(coordinator.status())
-            );
+            ));
         }
     }
 
     pub(super) fn tick_paired_update(&mut self, ctx: &egui::Context) {
-        if self.paired_update.is_none() && self.download_action.is_none() {
+        if self.paired_update.is_none() && !self.local_update.downloading() {
             self.group.update_target = None;
             return;
         }
@@ -525,7 +512,7 @@ impl Desktop {
                 .as_deref()
                 .unwrap_or(&self.peer_key),
         );
-        if self.install_job.is_none()
+        if !self.local_update.install_running()
             && let Some(coordinator) = &mut self.paired_update
         {
             let effects = coordinator.expired(connected);

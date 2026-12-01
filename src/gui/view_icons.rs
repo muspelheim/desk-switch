@@ -1,5 +1,6 @@
 //! Small production vectors rasterized with the application's software backend.
-use super::*;
+use super::{DeviceIcon, paint_device};
+use eframe::egui::{self, Color32};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
 
 #[test]

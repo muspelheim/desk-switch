@@ -90,12 +90,11 @@ def main():
         for points in (16, 32, 128, 256, 512):
             for scale in (1, 2):
                 pixels = points * scale
-                source = ROOT / f"assets/icons/desk-switch-{min(pixels, 256)}.png"
+                source = ROOT / "assets/icons" / (
+                    "desk-switch-master.png" if pixels == 1024 else f"desk-switch-{pixels}.png"
+                )
                 destination = iconset / f"icon_{points}x{points}{'@2x' if scale == 2 else ''}.png"
-                if pixels <= 256:
-                    shutil.copyfile(source, destination)
-                else:
-                    run("/usr/bin/sips", "-z", str(pixels), str(pixels), str(source), "--out", str(destination), stdout=subprocess.DEVNULL)
+                shutil.copyfile(source, destination)
         run("/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(contents / "Resources/DeskSwitch.icns"))
         notices = {
             "LICENSE.txt": ROOT / "LICENSE",

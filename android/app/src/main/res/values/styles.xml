@@ -1,24 +1,25 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <style name="AppThemeBase" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#4BC4F4</item>
+        <item name="android:colorAccent">#A9B6FF</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:statusBarColor">#0D1219</item>
-        <item name="android:navigationBarColor">#0D1219</item>
-        <item name="android:windowBackground">#0D1219</item>
+        <item name="android:statusBarColor">#10131F</item>
+        <item name="android:navigationBarColor">#10131F</item>
+        <item name="android:windowBackground">#10131F</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="AppTheme" parent="AppThemeBase" />
     <style name="LightAppThemeBase" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#0C658F</item>
+        <item name="android:colorAccent">#4658BA</item>
         <item name="android:colorBackgroundFloating">#FFFFFF</item>
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F4F6FA</item>
-        <item name="android:windowBackground">#F4F6FA</item>
+        <item name="android:statusBarColor">#EEF1FA</item>
+        <item name="android:windowBackground">#EEF1FA</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
     <style name="LightAppTheme" parent="LightAppThemeBase">
-        <item name="android:navigationBarColor">#0D1219</item>
+        <item name="android:navigationBarColor">#10131F</item>
     </style>
 </resources>

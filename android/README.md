@@ -28,6 +28,15 @@ Use two fingers to scroll, or tap once and drag on the second touch. A second qu
 </p>
 
 <details>
+<summary>Launch animation</summary>
+
+<img src="../docs/android-startup.png" width="250" alt="Desk Switch Remote launch animation with a monitor and handheld remote">
+
+The animation respects the Android motion setting and can be skipped with a tap.
+
+</details>
+
+<details>
 <summary>Light theme and landscape layout</summary>
 
 <p>
@@ -50,7 +59,7 @@ Use two fingers to scroll, or tap once and drag on the second touch. A second qu
 
 Enable **Cursor preview** in the phone's **Controls** and set a rate from 1 to 30 FPS. The area around the cursor fills the pointing surface, which still accepts gestures. The computer captures the preview only when a paired phone requests it. The preview pauses during a workspace switch and stops when the phone leaves the app or turns preview off. Frames are encrypted in transit and held only in memory.
 
-![Phone remote and cursor preview settings in Desk Switch](../docs/android-desktop-settings.png)
+![Phone remote settings and saved phones in Desk Switch](../docs/android-desktop-settings.png)
 
 The Android app requires Android 8 or later. Use **Settings → Updates** in Desk Switch to install 0.11.4 or later on each Windows or Ubuntu workspace computer. The update keeps the workspace settings and pairings. After restarting Desk Switch, look for **Phone remotes · Experimental** in its settings. On Ubuntu, select **Enable native keyboard and mouse** under **Keyboard and mouse permissions** and approve the administrator prompt once. If native input is unavailable, approve the Wayland remote desktop prompt. Typed text pastes through the target computer's clipboard, and preview on GNOME Wayland uses the companion bundled with the Ubuntu package. If automatic discovery is unavailable, enter a workspace computer's local IP address in the Android app.
 
@@ -68,7 +77,7 @@ Signed updates use the same certificate across releases. A local debug APK can u
 
 ## Build and verify
 
-Use the repository's Rust toolchain, JDK 23, Android SDK Platform 35, Android Build Tools 35.0.0, and Android NDK r28c (`28.2.13676358`). Experimental APK, Windows, and Ubuntu build artifacts are available from [GitHub Actions](https://github.com/siarheisinelnikau/desk-switch/actions/workflows/checks.yml?query=branch%3Aexperiment%2Fandroid-remote).
+Use the repository's Rust toolchain, JDK 23, Android SDK Platform 35, Android Build Tools 35.0.0, and Android NDK r28c (`28.2.13676358`). Debug APK, Windows, and Ubuntu build artifacts are available from [GitHub Actions](https://github.com/siarheisinelnikau/desk-switch/actions/workflows/checks.yml?query=branch%3Amain).
 
 ```sh
 cargo build --locked --release

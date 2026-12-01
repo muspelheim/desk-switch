@@ -39,23 +39,13 @@ The simulator is slow and belongs in a separate test target, not in the unit tes
 
 ## 4. Decompose the largest modules
 
-The following files are large enough that a change is easy to miss and easy to conflict with:
+The desktop views, workspace model, consensus, mesh, transfer service, durable storage and Windows Cloud Files adapter now have focused modules. Further extraction can follow remaining workflow boundaries.
 
-| Module | Lines |
-| --- | --- |
-| `group/file_transfer/storage.rs` | ~3000 |
-| `group/consensus.rs` | ~2800 |
-| `gui/view.rs` | ~2700, three separate `impl Desktop` blocks |
-| `group/clipboard_files/windows/cloud.rs` | ~2500 |
-| `group/file_transfer/storage/source_move.rs` | ~2400 |
-| `group/file_transfer/mod.rs` | ~2300 |
-| `group/net.rs` | ~2200 |
+- Group the cable setup workflow into its own desktop state and view.
+- Separate candidate handling from command dispatch in the legacy pairing loop in `workspace/net.rs`.
+- Separate clipboard polling and local publication from the policy for accepting remote clipboard content.
 
-- Split `gui/view.rs` by page, so each page owns its own rendering and layout.
-- Give `Desktop` a state struct per concern (`UpdateState`, `CableState`, `PairingState`, `GroupState`, `TransferState`) instead of ~64 fields and a hand-written constructor.
-- In the dense `select!` branches (`workspace/net.rs:549-611`, `group/net.rs:849-862`), move each arm into a named `handle_candidate(...)` or `handle_command(...)` function so the branch reads as a list of cases.
-
-Each extraction is a separate change with the test suite as the safety net; no behaviour change is intended.
+Run the existing feature suites after each extraction and keep public entry points and persisted formats stable. Follow the Rust guidelines for focused modules, explicit visibility and I/O boundaries. [Pragmatic Rust Guidelines crosswalk](https://github.com/leonardomso/rust-skills/blob/master/references/pragmatic-rust-guidelines.md)
 
 ## 5. Typed errors at the user interface boundary
 

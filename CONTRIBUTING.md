@@ -32,6 +32,17 @@ python tools/test_windows_file_paste.py --out target/windows-native-file-paste-p
 
 ACL and recoverable-recycle proofs are required on Windows CI; the Explorer and Cloud Files proofs need an interactive shell and a quiet clipboard, so they are advisory on hosted runners. Do not weaken those gates to make a local run pass.
 
+## Desktop artwork
+
+The built-in GPT Image tool generated the desktop and Android emblems. Run `python tools/render_icon.py` with Pillow to export the native launcher and tray resources from the desktop master and the Android artwork. The detailed desktop launch illustration is stored separately at `assets/splash-artwork.png`. [Icon concepts and master artwork](assets/icon-options/README.md)
+
+<details>
+<summary>Desktop splash illustration prompt</summary>
+
+> Use case: logo-brand. Design the finished square Windows/macOS/Linux application icon for Desk Switch, a polished utility that shares keyboard, mouse, and displays across computers. Create one bold, instantly readable 3D emblem on a genuine transparent background: two compact offset overlapping display panes, left/front and right/back. They are clearly screen-shaped, filled with luminous ice-blue and periwinkle glass with finely machined dark titanium rims, joined at their overlap by one crisp short bright transfer streak. Premium industrial product rendering, dark graphite edges and clean cobalt-violet to arctic-cyan refraction, strong simple silhouette, very low perspective distortion, no hairline-dependent details. The emblem is one compact centered unit and fills approximately 88% of the square in both axes while preserving uncropped transparent edges. Subtle ambient shading contained on the object, no halo bleeding into the canvas. No plate behind it, no colored backdrop, no letters, no text, no watermark, no frame or device stands. Render with precision and contrast suitable for clear 16px downsampling.
+
+</details>
+
 ## Conventions
 
 - **Formatting and lints.** `cargo fmt --all` and `cargo clippy -- -D warnings` are mandatory. Do not add `#[allow(...)]` without a comment explaining why.

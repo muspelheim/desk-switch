@@ -117,7 +117,7 @@ pub(super) fn record(
     ctx: &egui::Context,
     event: winit::event::DeviceEvent,
     time: f64,
-) -> std::time::Duration {
+) -> Option<Duration> {
     use winit::{
         event::{DeviceEvent, ElementState},
         platform::scancode::PhysicalKeyExtScancode,
@@ -126,31 +126,45 @@ pub(super) fn record(
         let state = data.get_temp_mut_or_default::<Activity>(id());
         match event {
             DeviceEvent::Key(key) => {
-                if let Some(scan) = key.physical_key.to_scancode()
-                    && let Some(code) = crate::keys::scan_code(scan & 0xff, scan & 0xff00 != 0, 0)
-                {
-                    state.key(code, key.state == ElementState::Pressed, time);
+                let scan = key.physical_key.to_scancode()?;
+                let code = crate::keys::scan_code(scan & 0xff, scan & 0xff00 != 0, 0)?;
+                if !state.key(code, key.state == ElementState::Pressed, time) {
+                    return None;
                 }
             }
             DeviceEvent::MouseMotion { delta: (dx, dy) } => {
                 let delta = Vec2::new(dx as f32, dy as f32);
-                if delta.length_sq() > 0.5 {
-                    state.direction =
-                        (state.direction * 0.4 + delta.normalized() * 0.6).normalized();
-                    state.moved = time;
+                if delta.length_sq() <= 0.5 {
+                    return None;
                 }
+                state.direction = (state.direction * 0.4 + delta.normalized() * 0.6).normalized();
+                state.moved = time;
             }
             DeviceEvent::Button {
                 button,
                 state: pressed,
             } if button < 3 => {
-                state.buttons[button as usize] = pressed == ElementState::Pressed;
-                if pressed == ElementState::Released {
-                    state.clicked[button as usize] = time;
+                let down = pressed == ElementState::Pressed;
+                let index = button as usize;
+                if state.buttons[index] == down {
+                    return None;
+                }
+                state.buttons[index] = down;
+                if !down {
+                    state.clicked[index] = time;
                 }
             }
-            DeviceEvent::MouseWheel { .. } => state.wheel = time,
-            _ => {}
+            DeviceEvent::MouseWheel { delta } => {
+                use winit::event::MouseScrollDelta::{LineDelta, PixelDelta};
+                if match delta {
+                    LineDelta(x, y) => x == 0.0 && y == 0.0,
+                    PixelDelta(position) => position.x == 0.0 && position.y == 0.0,
+                } {
+                    return None;
+                }
+                state.wheel = time;
+            }
+            _ => return None,
         }
         let key = id().with("last-input-wake");
         let last = data.get_temp::<f64>(key).unwrap_or(-1000.0);
@@ -158,27 +172,30 @@ pub(super) fn record(
         if wake {
             data.insert_temp(key, time);
         }
-        wake
-    });
+        Some(wake)
+    })?;
     // The host schedules every interested visible viewport, including the tray
     // popup. A trailing repaint preserves releases inside the coalescing window.
-    if wake {
-        std::time::Duration::ZERO
+    Some(if wake {
+        Duration::ZERO
     } else {
-        std::time::Duration::from_millis(60)
-    }
+        Duration::from_millis(60)
+    })
 }
 
 impl Activity {
-    pub(super) fn key(&mut self, code: u16, down: bool, time: f64) {
+    pub(super) fn key(&mut self, code: u16, down: bool, time: f64) -> bool {
+        let mut changed = false;
         for (index, physical) in KEYS.iter().enumerate() {
-            if *physical == code {
+            if *physical == code && self.keys[index] != down {
+                changed = true;
                 self.keys[index] = down;
                 if !down {
                     self.released[index] = time;
                 }
             }
         }
+        changed
     }
 }
 
@@ -317,6 +334,35 @@ pub(super) fn read(ui: &egui::Ui) -> Activity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn native_feedback_wakes_only_when_the_visual_state_changes() {
+        use winit::event::{DeviceEvent, ElementState};
+
+        let ctx = egui::Context::default();
+        for event in [
+            DeviceEvent::Added,
+            DeviceEvent::Motion {
+                axis: 0,
+                value: 5.0,
+            },
+            DeviceEvent::MouseMotion { delta: (0.0, 0.0) },
+        ] {
+            assert_eq!(record(&ctx, event, 1.0), None);
+        }
+        let button = |state| DeviceEvent::Button { button: 0, state };
+        assert_eq!(
+            record(&ctx, button(ElementState::Pressed), 1.0),
+            Some(Duration::ZERO)
+        );
+        assert_eq!(record(&ctx, button(ElementState::Pressed), 1.01), None);
+        assert_eq!(
+            record(&ctx, button(ElementState::Released), 1.02),
+            Some(Duration::from_millis(60))
+        );
+        assert_eq!(frame(&ctx, 1.02).clicked[0], 1.02);
+    }
 
     fn frame(ctx: &egui::Context, time: f64) -> Activity {
         let mut result = None;

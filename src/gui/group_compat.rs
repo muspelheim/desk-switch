@@ -228,7 +228,7 @@ impl Desktop {
         if self.group.compat.suspended || self.quitting {
             return;
         }
-        if self.pair.service.is_none() && !self.install_pending && self.install_job.is_none() {
+        if self.pair.service.is_none() && !self.local_update.installing() {
             if let Some(deadline) = self.group.compat.listener_retry_at
                 && deadline > now
             {

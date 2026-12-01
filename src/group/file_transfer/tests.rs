@@ -1,10 +1,31 @@
 //! These fixtures never open the native clipboard or a GUI window.
-use super::*;
+use super::{
+    ClipboardEvent, Direction, Operation, Origin, Peer, Phase, Record, Service, Transfer,
+    TrustSnapshot,
+    control::reject_cancelled_registration,
+    job_id,
+    jobs::reserve_incoming,
+    lazy, millis, new_id,
+    protocol::{self, CHUNK, Kind, Manifest, Packet, Stamp},
+    service::listener,
+    storage, transport,
+};
+use crate::config;
+use anyhow::{Result, ensure};
+use eframe::egui;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, atomic::Ordering},
+    time::{Duration, Instant},
+};
 use std::{
     fs,
     path::Path,
     process::{Child, Command as ProcessCommand, Stdio},
 };
+use tokio::net::TcpListener;
 
 struct Fixture(PathBuf);
 impl Fixture {

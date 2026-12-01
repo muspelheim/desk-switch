@@ -21,7 +21,7 @@ External programs used at runtime: `pkexec`/`pkcheck` (Linux privileged input ac
 
 ## 2. Network
 
-All listeners are wildcard, dual-stack where the OS allows it (`src/listen.rs`, `group/net.rs:337-362`). There is no NAT traversal and no UDP socket of our own; UDP is only used internally by `mdns-sd`.
+Listeners bind to wildcard addresses and use dual-stack where the OS allows it (`src/listen.rs`, `src/group/net/service.rs`). Only `mdns-sd` opens UDP sockets for discovery.
 
 | Port | Purpose | Defined in |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ All listeners are wildcard, dual-stack where the OS allows it (`src/listen.rs`, 
 | 45879/TCP | Legacy two-PC microphone | `workspace/mod.rs` `MICROPHONE_PORT` |
 | 45880/TCP | Workspace (group) control mesh, protocol 3 | `group/model.rs` `PORT` |
 | 45881/TCP | File transfer | `group/file_transfer/mod.rs` `PORT` |
-| 49000+N/TCP | Microphone fan-out per sorted member index | `gui/group_data.rs:205-211` |
+| 49000+N/TCP | Microphone fan-out per sorted member index | `gui/group_data/plan.rs` |
 
 Discovery is mDNS `_desk-switch._tcp.local.` (`src/discovery.rs`) with TXT properties `app`, `name`, `role`, `version`, `protocol`, `audio-port`, `control-port`, `control-protocol`, `key`. Parsed addresses are bounded (max 8; loopback/unspecified/multicast dropped).
 
@@ -69,7 +69,7 @@ Beside the executable the updater stages `.desk-switch-download`, `.desk-switch-
 | `edge.rs` | Screen geometry, edges, crossings and route policy |
 | `gate.rs` | Atomic input routing gate with lease expiry |
 | `group/` | N-computer workspace: consensus, mesh, clipboard, file transfer, layout |
-| `gui/` | eframe/egui desktop app, tray, workers, views, update UI |
+| `gui/` | Desktop view model, egui views, and native window, tray, and worker adapters |
 | `i18n.rs` | Six embedded JSON catalogs and `tr()`/`ui_text()` |
 | `keys.rs` | Windows scan-code to evdev key-code mapping |
 | `licenses.rs` | Embedded third-party notices for `--licenses` |
@@ -83,9 +83,19 @@ Beside the executable the updater stages `.desk-switch-download`, `.desk-switch-
 | `wire.rs` | `Mode`, `Input`, `Message` for the input/video data link |
 | `workspace/` | Legacy two-PC pair model, pairing service, devices, diagnostics |
 
-`group/`: `consensus.rs` (durable majority replication), `model.rs` (members, settings, workspace state, ports), `net.rs` (authenticated mesh links), `net/coordination.rs` (majority-committed control), `layout.rs`, `clipboard.rs`, `clipboard_files/` (native file clipboard: `windows.rs` + `windows/cloud.rs`, `linux.rs`/`linux_vfs.rs`/`linux_x11.rs`, `macos.rs`), `file_transfer/` (`protocol.rs`, `transport.rs`, `storage.rs`, `storage/source_move.rs`, `lazy.rs`, `source_trash.rs`).
+`group/consensus/` owns election, replication, log and snapshot rules. `group/model/` owns workspace membership, settings and routing policy. `group/net/` handles authenticated mesh links, framing and persistence. Its coordination modules separate replicated actions from direct command delivery. `group/file_transfer/` owns the transfer service, jobs, clipboard demand and durable storage. `group/clipboard_files/` adapts native file paste to Windows Cloud Files, Linux virtual filesystems and macOS.
 
-`gui/`: `mod.rs` (`Desktop`), `view.rs` (rendering/theme), `model.rs` (`Preferences`, argv builders), `session.rs` (legacy pair), `group*.rs` (workspace UI and native worker planner), `software.rs` (Windows CPU-rasterized egui host), `linux_window.rs`, `linux_activation.rs`, `tray.rs`, `popup.rs` (quick controls), `transfer.rs`, `file_progress.rs`, `worker.rs`, `management.rs`, `paired_update.rs`, `preview.rs`.
+### Desktop layers
+
+`gui/host.rs` opens the desktop profile and connects the native renderer to `Desktop`, the shared view model defined in `gui/mod.rs`. Windows and Linux use the CPU renderer in `gui/software.rs`. macOS uses the eframe adapter in the host.
+
+`gui/splash.rs` paints the finite foreground startup animation. The host runs the desktop logic while the animation plays and drops the animation state when the workspace is revealed, skipped, hidden or minimized. Background launches and reduced-motion profiles start with the regular workspace lifecycle.
+
+Diagnostic builds support `gui-preview shared-four-splash --state-dir PATH` for an isolated workspace. Set `DESK_SWITCH_CAPTURE_TO` to an absolute PNG path to save a still from the application renderer and exit without registering a tray icon.
+
+The view model coordinates startup and shutdown in `runtime.rs`, paired device switching in `routing.rs`, worker results in `devices.rs`, and signed releases in `updates.rs`. Commands reach the native window and tray through `window.rs`. The update view model owns the local jobs and projects their status to the existing settings and remote-management model. Installer preparation and verification remain in `src/updater.rs`.
+
+The views in `gui/view.rs` and `gui/view/` present state and dispatch user actions. Workspace rules and shared state live in `src/group/`, legacy pairing in `src/workspace/`, and native processes and OS calls behind the worker and platform adapters.
 
 ## 5. `workspace/` versus `group/`
 
@@ -104,10 +114,10 @@ The product calls the linked set of computers a **workspace**. In code the word 
 
 ## 7. Wire formats and encryption
 
-- `compatibility.rs`: `PROTOCOL = 9` for the native device link, `MAGIC = b"DESKVER2"`, and `Version::require()` requires native protocol equality and allows adjacent stable patches within a minor line starting at 0.9. Workspace protocol is 3 (`group/model.rs`), management protocol 1, file-transfer protocol 2 / manifest 1.
+- `compatibility.rs`: `PROTOCOL = 9` for the native device link and `MAGIC = b"DESKVER2"` for the version handshake. `Version::require()` accepts different app versions when their device protocol numbers match. Workspace protocol is 3 (`group/model.rs`), management protocol 1, and file-transfer protocol 2 / manifest 1.
 - **Noise** (`snow`): `Noise_KK_25519_ChaChaPoly_BLAKE2s` for the pinned input/audio/monitor/file-transfer data links, and `Noise_XX_25519_ChaChaPoly_BLAKE2s` for pair/group control links. The version payload travels inside the first handshake messages, so incompatible peers are rejected before any application data.
 - `transport.rs`: 1-byte length record framing (max 128 bytes), `TCP_NODELAY`, 1750 ms lease, 250 ms ping, 500 ms I/O timeout; `bincode` with an explicit size limit and `reject_trailing_bytes`.
-- `group/net.rs` and `workspace/net.rs`: JSON frames over the authenticated link with 2-byte length prefixes.
+- `workspace/net.rs` sends JSON frames with 2-byte length prefixes. `group/net/framing.rs` prefixes each JSON message with its 4-byte plaintext length and splits it into encrypted blocks with 2-byte length prefixes.
 - `group/file_transfer/protocol.rs`: metadata-only `Description` first, then a `Manifest` with per-file SHA-256 (max 10 000 entries, 64 GiB total, 4 MiB manifest, depth 64, reserved Windows names rejected). Windows of up to eight 48 KiB chunks with explicit `Offer/Accepted/Ready/Chunk/Ack/Finish/Complete` packets and separate clipboard-offer/lease/native-result messages.
 
 ## 8. Platform backends

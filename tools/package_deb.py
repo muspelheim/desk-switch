@@ -49,7 +49,6 @@ def main():
             "usr/share/polkit-1/actions/com.deskswitch.update.policy": ROOT / "packaging/linux/com.deskswitch.update.policy",
             "usr/bin/desk-switch": ROOT / "packaging/linux/desk-switch",
             "usr/share/applications/com.deskswitch.Desktop.desktop": ROOT / "packaging/linux/com.deskswitch.Desktop.desktop",
-            "usr/share/icons/hicolor/scalable/apps/com.deskswitch.Desktop.svg": ROOT / "packaging/linux/com.deskswitch.Desktop.svg",
             "usr/share/doc/desk-switch/VB-CABLE-NOTICE.txt": ROOT / "assets/third-party/vb-cable/NOTICE.txt",
             "usr/share/doc/desk-switch/copyright": ROOT / "LICENSE",
             "usr/share/doc/desk-switch/THIRD-PARTY-NOTICES.md": ROOT / "THIRD-PARTY-NOTICES.md",
@@ -64,6 +63,10 @@ def main():
             "usr/share/gnome-shell/extensions/desk-switch@siarheisinelnikau/metadata.json": ROOT / "packaging/linux/gnome-extension/metadata.json",
             "usr/share/gnome-shell/extensions/desk-switch@siarheisinelnikau/extension.js": ROOT / "packaging/linux/gnome-extension/extension.js",
         }
+        for pixels in (16, 24, 32, 48, 64, 128, 256, 512):
+            files[f"usr/share/icons/hicolor/{pixels}x{pixels}/apps/com.deskswitch.Desktop.png"] = (
+                ROOT / f"assets/icons/desk-switch-{pixels}.png"
+            )
         for name, source in files.items():
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)

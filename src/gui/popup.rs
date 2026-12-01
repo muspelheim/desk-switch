@@ -1,10 +1,13 @@
-use super::{Action, Desktop};
+use super::{
+    Action, Desktop,
+    view::{palette, primary_button},
+};
 use crate::workspace::{AudioLevel, Plan};
 use eframe::egui::{self, Color32, Pos2, RichText, Vec2};
 use std::sync::{Arc, Mutex, mpsc::Sender};
 
 const WIDTH: f32 = 420.0;
-const HEIGHT: f32 = 710.0;
+const HEIGHT: f32 = 748.0;
 pub(super) fn preferred_size() -> Vec2 {
     egui::vec2(WIDTH, HEIGHT)
 }
@@ -76,7 +79,7 @@ pub struct Popup {
     send: Sender<Action>,
 }
 impl Popup {
-    #[cfg(debug_assertions)]
+    #[cfg(any(windows, debug_assertions))]
     pub(super) fn sender(&self) -> Sender<Action> {
         self.send.clone()
     }
@@ -591,19 +594,47 @@ fn content(
                     }
                 });
             });
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                let actions = footer(ui, snapshot.transfers, &mut send);
-                ui.separator();
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("quick-controls-body")
-                        .min_scrolled_height(0.0)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| body(ui, snapshot, &mut send));
-                });
-                actions
-            })
-            .inner
+            let bounds = ui.max_rect().intersect(ui.clip_rect());
+            let spacing = ui.spacing();
+            let row_height = spacing.interact_size.y.max(
+                (ui.text_style_height(&egui::TextStyle::Button) + 2.0 * spacing.button_padding.y)
+                    .ceil(),
+            );
+            let buttons = egui::Rect::from_min_max(
+                egui::pos2(bounds.left(), bounds.bottom() - row_height),
+                bounds.right_bottom(),
+            );
+            let mut footer_bounds = bounds;
+            footer_bounds.max.y = buttons.top() - spacing.item_spacing.y;
+            let actions = footer_actions(ui, buttons, &mut send);
+            let mut footer_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("quick-controls-footer")
+                    .max_rect(footer_bounds)
+                    .layout(egui::Layout::bottom_up(egui::Align::Min)),
+            );
+            if snapshot.transfers > 0
+                && footer_ui
+                    .button(crate::i18n::tr(format!(
+                        "Transfers · {}",
+                        snapshot.transfers
+                    )))
+                    .clicked()
+            {
+                send(Action::FileTransfers);
+            }
+            footer_ui.add(egui::Separator::default().spacing(6.0));
+            let max_body =
+                (footer_ui.min_rect().top() - ui.cursor().top() - ui.spacing().item_spacing.y)
+                    .max(0.0);
+            egui::ScrollArea::vertical()
+                .id_salt("quick-controls-body")
+                .min_scrolled_height(0.0)
+                .max_height(max_body)
+                .auto_shrink([false, false])
+                .show(ui, |ui| body(ui, snapshot, &mut send));
+            ui.expand_to_include_rect(bounds);
+            actions
         })
         .inner
 }
@@ -616,7 +647,7 @@ fn body(
     let tr = crate::i18n::tr;
     ui.horizontal(|ui| {
         let color = if snapshot.connected {
-            Color32::from_rgb(76, 211, 163)
+            palette(ui).success
         } else {
             ui.visuals().weak_text_color()
         };
@@ -624,8 +655,12 @@ fn body(
         ui.painter().circle_filled(rect.center(), 3.0, color);
         ui.add(egui::Label::new(&snapshot.peer).truncate());
     });
-    if let Some(key) = super::topology::show(ui, &snapshot.scene, true, snapshot.can_switch)
-        && let Ok(key) = crate::config::key(&key)
+    if let Some(key) = super::topology::show(
+        ui,
+        &snapshot.scene,
+        super::topology::Density::Tray,
+        snapshot.can_switch,
+    ) && let Ok(key) = crate::config::key(&key)
     {
         send(Action::Quick(Command::Target(key)));
     }
@@ -651,18 +686,14 @@ fn body(
                 }
             });
     }
+    let switch_label = tr(if snapshot.targets.is_empty() {
+        "Switch to the other PC"
+    } else {
+        "Switch to next computer"
+    });
     let switch = ui.add_enabled(
         snapshot.can_switch,
-        egui::Button::new(
-            RichText::new(tr(if snapshot.targets.is_empty() {
-                "Switch to the other PC"
-            } else {
-                "Switch to next computer"
-            }))
-            .color(Color32::WHITE),
-        )
-        .fill(Color32::from_rgb(37, 111, 142))
-        .min_size(Vec2::new(ui.available_width(), 34.0)),
+        primary_button(ui, &switch_label).min_size(Vec2::new(ui.available_width(), 34.0)),
     );
     if switch.clicked() {
         send(if snapshot.monitor {
@@ -835,26 +866,31 @@ fn body(
     (switch, edge_pause)
 }
 
-fn footer(ui: &mut egui::Ui, transfers: usize, send: &mut impl FnMut(Action)) -> [egui::Rect; 2] {
-    if transfers > 0
-        && ui
-            .button(crate::i18n::tr(format!("Transfers · {transfers}")))
-            .clicked()
-    {
-        send(Action::FileTransfers);
-    }
-    ui.horizontal_wrapped(|ui| {
-        let open = ui.button(crate::i18n::tr("Open Desk Switch"));
-        if open.clicked() {
-            send(Action::Show);
+fn footer_actions(
+    ui: &mut egui::Ui,
+    bounds: egui::Rect,
+    send: &mut impl FnMut(Action),
+) -> [egui::Rect; 2] {
+    let middle = bounds.center().x;
+    let gap = ui.spacing().item_spacing.x * 0.5;
+    let mut left = bounds;
+    left.max.x = middle - gap;
+    let mut right = bounds;
+    right.min.x = middle + gap;
+    [
+        (left, "Open Desk Switch", Action::Show),
+        (right, "Quit application", Action::Quit),
+    ]
+    .map(|(rect, label, action)| {
+        let label = crate::i18n::tr(label);
+        let button = ui
+            .place(rect, egui::Button::new(&label).truncate())
+            .on_hover_text(label);
+        if button.clicked() {
+            send(action);
         }
-        let quit = ui.button(crate::i18n::tr("Quit application"));
-        if quit.clicked() {
-            send(Action::Quit);
-        }
-        [open.rect, quit.rect]
+        button.rect
     })
-    .inner
 }
 
 #[cfg(test)]
@@ -1009,6 +1045,7 @@ mod tests {
                 })
                 .collect(),
             notice: "The selected monitor is unavailable".into(),
+            transfers: 3,
             ..Default::default()
         };
         for work_area in [

@@ -994,5 +994,9 @@
   "Device protocol mismatch: this PC {} (protocol {}), other PC does not report a device protocol. Update that PC.": "Device protocol mismatch: this PC {} (protocol {}), other PC does not report a device protocol. Update that PC.",
   "Tray device popup": "Tray device popup",
   "Repair tray popup": "Repair tray popup",
-  "Check tray integration": "Check tray integration"
+  "Check tray integration": "Check tray integration",
+  "Connected through": "Connected through",
+  "Phone remote": "Phone remote",
+  "Phone remotes": "Phone remotes",
+  "Enable native keyboard and mouse": "Enable native keyboard and mouse"
 }

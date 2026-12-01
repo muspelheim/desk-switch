@@ -143,10 +143,13 @@ class RemoteViewModel internal constructor(
                     viewModelScope.launch { if (generation.get() == run) mutable.value = mutable.value.copy(pairing = pairing) else answer.complete(false) }
                     try { answer.get(90, TimeUnit.SECONDS) } finally { consent.compareAndSet(answer, null) }
                 }, { error ->
-                    if (generation.compareAndSet(run, run + 1)) {
-                        mutableFrames.value = null
+                    val closedRun = run + 1
+                    if (generation.compareAndSet(run, closedRun)) {
                         viewModelScope.launch {
-                            session = null; previewRequest = null
+                            if (generation.get() != closedRun) return@launch
+                            mutableFrames.value = null
+                            session = null
+                            previewRequest = null
                             mutable.value = mutable.value.copy(connected = null, connecting = null, pairing = null,
                                 error = error?.let { ScreenIssue.Detail(it) }, previewError = null)
                         }

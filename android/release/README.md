@@ -16,7 +16,7 @@ Add both secrets to the `android-release` environment.
 ## Publish an update
 
 1. Increase `versionCode` in `android/app/build.gradle.kts` above every previously distributed Android build. Set `versionName` to `X.Y.Z-experimental` and add English notes at `android/release/X.Y.Z.md`.
-2. Create the tag `android-remote-vX.Y.Z` on the reviewed commit in the canonical repository. The workflow runs the Android unit, lint, and desktop interoperability checks and builds an unsigned release APK.
+2. Push a commit to the canonical `main` branch adding or updating `android/release/publish-request.json` with `{"tag":"android-remote-vX.Y.Z"}`. The request job creates the tag at that commit and starts the Android workflow on the tag. You can also push the tag yourself on the reviewed commit. The workflow runs the Android unit, lint, and desktop interoperability checks and builds an unsigned release APK.
 3. Once the build passes, the signing job verifies the APK identity and certificate and passes only the signed APK to the publisher. The publisher checks its SHA-256 digest and uploads it with the prerelease.
 4. Verify the prerelease lists `DeskSwitchRemote-vX.Y.Z-experimental.apk`. The Android app discovers this experimental prerelease via GitHub Releases.
 

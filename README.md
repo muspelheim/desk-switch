@@ -19,6 +19,15 @@ Download Desk Switch from [Releases](https://github.com/siarheisinelnikau/desk-s
 
 A connected majority can replace an offline coordinator. Two computers need both online for shared changes. See the [setup, upgrades and limits](docs/guide.md).
 
+<details>
+<summary>Startup animation</summary>
+
+A short animation leads into the workspace on a foreground launch. Click or press **Esc** to skip it. **Reduce motion** in Settings disables the animation.
+
+![Desk Switch startup animation with a light pulse crossing two displays](docs/startup.png)
+
+</details>
+
 ## Quick controls
 
 Left-click the tray icon for a compact workspace diagram, direct computer switching, sharing controls and per-computer volume. Right-click opens the native menu. **X** hides the window in the tray; **Quit application** exits.

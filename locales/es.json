@@ -994,5 +994,9 @@
   "Device protocol mismatch: this PC {} (protocol {}), other PC does not report a device protocol. Update that PC.": "Protocolos de dispositivos incompatibles: este PC {} (protocolo {}), el otro PC no informa de un protocolo de dispositivos. Actualice ese PC.",
   "Tray device popup": "Ventana de dispositivos de la bandeja",
   "Repair tray popup": "Reparar ventana de la bandeja",
-  "Check tray integration": "Comprobar integración de la bandeja"
+  "Check tray integration": "Comprobar integración de la bandeja",
+  "Connected through": "Conectado a través de",
+  "Phone remote": "Control remoto desde el teléfono",
+  "Phone remotes": "Controles remotos desde el teléfono",
+  "Enable native keyboard and mouse": "Activar la entrada nativa de teclado y ratón"
 }
