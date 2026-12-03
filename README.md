@@ -22,7 +22,7 @@ A connected majority can replace an offline coordinator. Two computers need both
 <details>
 <summary>Startup animation</summary>
 
-A short animation leads into the workspace on a foreground launch. In **Settings**, select this computer to find **Show splash screen on launch** and **Show splash screen when opening from tray** under **Application**. The second option covers Quick controls opened from the icon and the workspace opened with **Open Desk Switch**. It is off by default. Launching at login keeps Desk Switch in the tray. Click or press **Esc** to skip the animation. **Reduce motion** and Windows animation preferences also apply.
+A short animation leads into the workspace on a foreground launch. It follows the theme selected in **Settings**. Select this computer to find **Show splash screen on launch** and **Show splash screen when opening from tray** under **Application**. The second option covers Quick controls opened from the icon and the workspace opened with **Open Desk Switch**. It is off by default. Launching at login keeps Desk Switch in the tray. Click or press **Esc** to skip the animation. **Reduce motion** and Windows animation preferences also apply.
 
 ![Desk Switch startup animation showing the cursor handing off between two displays](docs/startup.png)
 
@@ -44,6 +44,8 @@ On Ubuntu GNOME, native tray controls work on the first launch: left-click opens
 <summary>Settings</summary>
 
 ![Settings for a selected workspace computer](docs/workspace-settings.png)
+
+![Application settings with the Light theme selected](docs/workspace-settings-light.png)
 
 </details>
 

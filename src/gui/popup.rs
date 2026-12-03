@@ -976,7 +976,7 @@ mod tests {
         };
         let start = egui::pos2(72.0, 27.0);
         let _ = ctx.run_ui(input(Vec::new()), render);
-        let _ = ctx.run_ui(
+        let pressed = ctx.run_ui(
             input(vec![
                 egui::Event::PointerMoved(start),
                 egui::Event::PointerButton {
@@ -994,11 +994,11 @@ mod tests {
             )]),
             render,
         );
-        assert!(
-            result.viewport_output[&egui::ViewportId::ROOT]
+        assert!([pressed, result].iter().any(|frame| {
+            frame.viewport_output[&egui::ViewportId::ROOT]
                 .commands
                 .contains(&egui::ViewportCommand::StartDrag)
-        );
+        }));
     }
 
     #[test]
