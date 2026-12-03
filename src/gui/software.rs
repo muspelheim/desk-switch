@@ -1113,4 +1113,29 @@ mod tests {
         pending.clear();
         assert!(pixels.iter().any(|p| p[..3] != [0, 0, 0]));
     }
+
+    #[test]
+    fn cached_mesh_keeps_its_last_row_at_fractional_positions() {
+        let ctx = Context::default();
+        let output = ctx.run_ui(Default::default(), |_| {});
+        let mut mesh = egui::Mesh::default();
+        mesh.add_colored_rect(
+            egui::Rect::from_min_size(egui::pos2(1.75, 1.75), egui::vec2(5.0, 5.0)),
+            egui::Color32::WHITE,
+        );
+        let shape = egui::ClippedPrimitive {
+            clip_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(12.0, 12.0)),
+            primitive: egui::epaint::Primitive::Mesh(mesh),
+        };
+        let mut pixels = [[0, 0, 0, 255]; 12 * 12];
+        EguiSoftwareRender::new(ColorFieldOrder::Bgra).render(
+            &mut BufferMutRef::new(&mut pixels, 12, 12),
+            &[shape],
+            &output.textures_delta,
+            1.0,
+        );
+
+        assert_eq!(pixels[6 * 12 + 6], [255; 4]);
+        assert_eq!(pixels[7 * 12 + 6], [0, 0, 0, 255]);
+    }
 }

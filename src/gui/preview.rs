@@ -281,7 +281,7 @@ pub fn run(case: &str, dir: PathBuf) -> Result<()> {
             )?;
         }
         Ok(PreviewApp {
-            desktop: HostedDesktop::with_desktop(&ctx, app, play_splash),
+            desktop: HostedDesktop::with_desktop(app, play_splash),
             fixed_splash,
             #[cfg(windows)]
             offscreen,

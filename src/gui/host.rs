@@ -178,13 +178,13 @@ impl HostedDesktop {
             LaunchMode::Window
         };
         let desktop = Desktop::new(ctx.clone(), dir, mode);
-        Self::with_desktop(&ctx, desktop, !start_hidden)
+        Self::with_desktop(desktop, !start_hidden)
     }
 
-    pub(super) fn with_desktop(ctx: &egui::Context, desktop: Desktop, play_splash: bool) -> Self {
+    pub(super) fn with_desktop(desktop: Desktop, play_splash: bool) -> Self {
         let splash =
             (play_splash && desktop.prefs.show_splash_on_launch && !desktop.prefs.reduced_motion)
-                .then(|| Splash::new(ctx))
+                .then(Splash::new)
                 .flatten();
         Self {
             #[cfg(windows)]
@@ -231,7 +231,7 @@ impl HostedDesktop {
             && self.desktop.prefs.show_splash_from_tray
             && !self.desktop.prefs.reduced_motion
         {
-            self.splash = Splash::new(ctx);
+            self.splash = Splash::new();
         }
     }
 

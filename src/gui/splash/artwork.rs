@@ -79,7 +79,13 @@ pub(super) fn handoff(
     scale: f32,
     time: f32,
     opacity: f32,
+    dark: bool,
 ) {
+    let accent = if dark {
+        ICE
+    } else {
+        Color32::from_rgb(55, 96, 182)
+    };
     // These anchors sit on the two displays in the workstation illustration.
     let anchor = |x, y| stage.min + Vec2::new(stage.width() * x, stage.height() * y);
     let source = anchor(0.25, 0.43);
@@ -111,13 +117,13 @@ pub(super) fn handoff(
             painter,
             target,
             Vec2::new(132.0, 77.0) * scale,
-            ICE.gamma_multiply((0.16 * receive + 0.4 * pulse) * opacity),
+            accent.gamma_multiply((0.16 * receive + 0.4 * pulse) * opacity),
         );
         let radius = (23.0 + 67.0 * smooth(0.94, 1.38, time)) * scale;
         painter.circle_stroke(
             target,
             radius,
-            Stroke::new(2.0 * scale, ICE.gamma_multiply(0.68 * pulse * opacity)),
+            Stroke::new(2.0 * scale, accent.gamma_multiply(0.68 * pulse * opacity)),
         );
         painter.image(
             window,
@@ -137,18 +143,18 @@ pub(super) fn handoff(
             let segment = [route(start), route(end)];
             painter.line_segment(
                 segment,
-                Stroke::new(12.0 * scale, ICE.gamma_multiply(strength * 0.25)),
+                Stroke::new(12.0 * scale, accent.gamma_multiply(strength * 0.25)),
             );
             painter.line_segment(
                 segment,
-                Stroke::new(2.5 * scale, ICE.gamma_multiply(strength)),
+                Stroke::new(2.5 * scale, accent.gamma_multiply(strength)),
             );
         }
         glow(
             painter,
             head,
             Vec2::new(47.0, 27.0) * scale,
-            ICE.gamma_multiply(energy * 0.69),
+            accent.gamma_multiply(energy * 0.69),
         );
     }
 

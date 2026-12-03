@@ -78,7 +78,7 @@ use core::ops::Range;
 
 use alloc::{borrow::Cow, vec, vec::Vec};
 
-use egui::{Color32, Mesh, Pos2, Vec2, vec2};
+use egui::{Color32, Mesh, Vec2, vec2};
 use std::collections::HashMap;
 
 #[cfg(feature = "raster_stats")]
@@ -611,11 +611,18 @@ impl EguiSoftwareRender {
                         &mut mesh_max,
                     );
 
-                    let cropped_min = mesh_min.max(clip_rect.min.to_vec2());
-                    let cropped_max = mesh_max.min(clip_rect.max.to_vec2());
+                    let cropped_min = mesh_min.max(clip_rect.min.to_vec2()).max(Vec2::ZERO);
+                    let cropped_max = mesh_max.min(clip_rect.max.to_vec2()).min(self.target_size);
+                    if cropped_max.x <= cropped_min.x || cropped_max.y <= cropped_min.y {
+                        return CacheUpdate::None;
+                    }
+                    // The cache is positioned at a whole pixel. Size and clip it from that
+                    // same origin so fractional glyph bounds retain their last row and column.
+                    let origin = cropped_min.floor();
+                    let extent = cropped_max.ceil() - origin;
                     let clip_rect = egui::Rect {
-                        min: Pos2::ZERO,
-                        max: (cropped_max - cropped_min).to_pos2(),
+                        min: (cropped_min - origin).to_pos2(),
+                        max: (cropped_max - origin).to_pos2(),
                     };
 
                     let hash = {
@@ -653,13 +660,13 @@ impl EguiSoftwareRender {
                             hash,
                             seen_this_frame: true,
                             z_order: prim_idx,
-                            min_x: cropped_min.x as usize,
-                            min_y: cropped_min.y as usize,
+                            min_x: origin.x as usize,
+                            min_y: origin.y as usize,
                             rendered_this_frame: false,
                         })
                     } else {
-                        let width = (cropped_max.x - cropped_min.x + 0.5) as usize;
-                        let height = (cropped_max.y - cropped_min.y + 0.5) as usize;
+                        let width = extent.x as usize;
+                        let height = extent.y as usize;
 
                         if width > 8192 || height > 8192 {
                             // TODO it occasionally tries to make giant buffers in the first couple frames initially for some reason.
@@ -673,8 +680,8 @@ impl EguiSoftwareRender {
                         let render_in_low_precision = width > 4096 || height > 4096;
 
                         let mut prim = CachedPrimitive::new(
-                            cropped_min.x as usize,
-                            cropped_min.y as usize,
+                            origin.x as usize,
+                            origin.y as usize,
                             width,
                             height,
                             prim_idx,
@@ -687,7 +694,7 @@ impl EguiSoftwareRender {
                             height_extent: height - 1,
                         };
 
-                        let offset = -vec2(cropped_min.x.floor(), cropped_min.y.floor());
+                        let offset = -origin;
 
                         if render_in_low_precision {
                             // Seems to not be an issue in direct draw? Seems like a bug.

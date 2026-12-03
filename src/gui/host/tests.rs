@@ -8,7 +8,7 @@ fn launch_and_explicit_tray_open_use_separate_persisted_preferences() {
     ));
     std::fs::create_dir_all(&profile).unwrap();
     let ctx = egui::Context::default();
-    let system_allows_splash = Splash::new(&ctx).is_some();
+    let system_allows_splash = Splash::new().is_some();
     for (launch, from_tray, reduced_motion) in [
         (true, false, false),
         (false, true, false),
@@ -25,13 +25,13 @@ fn launch_and_explicit_tray_open_use_separate_persisted_preferences() {
         .save(&profile)
         .unwrap();
         let start = || Desktop::new(ctx.clone(), profile.clone(), LaunchMode::Capture);
-        let app = HostedDesktop::with_desktop(&ctx, start(), true);
+        let app = HostedDesktop::with_desktop(start(), true);
         assert_eq!(
             app.splash.is_some(),
             launch && !reduced_motion && system_allows_splash
         );
 
-        let mut app = HostedDesktop::with_desktop(&ctx, start(), false);
+        let mut app = HostedDesktop::with_desktop(start(), false);
         assert!(app.splash.is_none());
         app.desktop.hidden = true;
         app.desktop.action(Action::Show, &ctx);
@@ -65,7 +65,7 @@ fn opening_a_minimized_window_waits_until_it_can_draw_the_splash() {
     let ctx = egui::Context::default();
     let path = std::env::temp_dir().join("desk-switch-minimized-splash-fixture");
     let desktop = Desktop::new(ctx.clone(), path, LaunchMode::Capture);
-    let mut app = HostedDesktop::with_desktop(&ctx, desktop, false);
+    let mut app = HostedDesktop::with_desktop(desktop, false);
     app.desktop.prefs.show_splash_from_tray = true;
     let input = |minimized| {
         let mut info = egui::RawInput::default();

@@ -107,7 +107,7 @@ impl Popup {
             ctx.send_viewport_cmd_to(id(), egui::ViewportCommand::Close);
         } else {
             state.open = true;
-            state.splash = animate.then(|| Splash::new(ctx)).flatten();
+            state.splash = animate.then(Splash::new).flatten();
             #[cfg(any(windows, target_os = "linux"))]
             super::geometry::set_tray_anchor(ctx, x, y);
             #[cfg(target_os = "linux")]
@@ -1006,7 +1006,7 @@ mod tests {
         let ctx = egui::Context::default();
         let (send, _) = std::sync::mpsc::channel();
         let popup = Popup::new(send);
-        let allowed = Splash::new(&ctx).is_some();
+        let allowed = Splash::new().is_some();
 
         popup.open(&ctx, 0, 0, false);
         assert!(popup.state.lock().unwrap().splash.is_none());

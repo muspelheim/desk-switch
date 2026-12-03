@@ -16,7 +16,6 @@ const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
 #[derive(Clone)]
 pub(super) struct Splash {
     started: Option<Instant>,
-    artwork: Artwork,
     tagline: Arc<str>,
 }
 
@@ -24,6 +23,37 @@ pub(super) struct Splash {
 struct Artwork {
     workstations: TextureHandle,
     window: TextureHandle,
+}
+
+impl Artwork {
+    fn for_theme(ctx: &egui::Context, dark: bool) -> Option<Self> {
+        let id = egui::Id::new(("desk-switch-splash-artwork", dark));
+        if let Some(artwork) = ctx.data(|data| data.get_temp::<Self>(id)) {
+            return Some(artwork);
+        }
+        let (name, plate) = if dark {
+            (
+                "splash-workstations-dark",
+                include_bytes!("../../assets/splash-handoff-workstations.png").as_slice(),
+            )
+        } else {
+            (
+                "splash-workstations-light",
+                include_bytes!("../../assets/splash-handoff-workstations-light.png").as_slice(),
+            )
+        };
+        let artwork = Self {
+            workstations: load_texture(ctx, name, plate, dark)?,
+            window: load_texture(
+                ctx,
+                "splash-window",
+                include_bytes!("../../assets/splash-handoff-window.png"),
+                false,
+            )?,
+        };
+        ctx.data_mut(|data| data.insert_temp(id, artwork.clone()));
+        Some(artwork)
+    }
 }
 
 fn load_texture(
@@ -53,36 +83,12 @@ fn load_texture(
 }
 
 impl Splash {
-    pub(super) fn new(ctx: &egui::Context) -> Option<Self> {
+    pub(super) fn new() -> Option<Self> {
         if !system_allows_motion() {
             return None;
         }
-        let id = egui::Id::new("desk-switch-splash-artwork");
-        let cached = ctx.data_mut(|data| data.get_temp::<Artwork>(id));
-        let artwork = match cached {
-            Some(artwork) => artwork,
-            None => {
-                let artwork = Artwork {
-                    workstations: load_texture(
-                        ctx,
-                        "splash-workstations",
-                        include_bytes!("../../assets/splash-handoff-workstations.png"),
-                        true,
-                    )?,
-                    window: load_texture(
-                        ctx,
-                        "splash-window",
-                        include_bytes!("../../assets/splash-handoff-window.png"),
-                        false,
-                    )?,
-                };
-                ctx.data_mut(|data| data.insert_temp(id, artwork.clone()));
-                artwork
-            }
-        };
         Some(Self {
             started: None,
-            artwork,
             tagline: crate::i18n::tr("Your computers. One workspace.").into(),
         })
     }
@@ -173,24 +179,27 @@ impl Splash {
         let center = bounds.center() - Vec2::new(0.0, if compact { 42.0 } else { 52.0 }) * scale;
 
         artwork::backdrop(&painter, bounds, center, scale, time, opacity, dark);
-        let rise = ease_out(0.0, 0.83, time);
-        let stage_center = center + Vec2::new(0.0, -22.0 + (1.0 - rise) * 13.0) * scale;
-        let width = (600.0 + 64.0 * rise) * scale;
-        let stage = Rect::from_center_size(stage_center, Vec2::new(width, width * (2.0 / 3.0)));
-        painter.image(
-            self.artwork.workstations.id(),
-            stage,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE.gamma_multiply(opacity),
-        );
-        artwork::handoff(
-            &painter,
-            stage,
-            self.artwork.window.id(),
-            scale,
-            time,
-            opacity,
-        );
+        if let Some(artwork) = Artwork::for_theme(ui.ctx(), dark) {
+            let rise = ease_out(0.0, 0.83, time);
+            let stage_center = center + Vec2::new(0.0, -22.0 + (1.0 - rise) * 13.0) * scale;
+            let width = (600.0 + 64.0 * rise) * scale;
+            let stage = Rect::from_center_size(stage_center, Vec2::new(width, width * (2.0 / 3.0)));
+            painter.image(
+                artwork.workstations.id(),
+                stage,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE.gamma_multiply(opacity),
+            );
+            artwork::handoff(
+                &painter,
+                stage,
+                artwork.window.id(),
+                scale,
+                time,
+                opacity,
+                dark,
+            );
+        }
         self.paint_title(ui, &painter, center, scale, opacity, compact);
     }
 
@@ -303,7 +312,7 @@ mod tests {
             },
         ] {
             let ctx = egui::Context::default();
-            let Some(mut splash) = Splash::new(&ctx) else {
+            let Some(mut splash) = Splash::new() else {
                 continue;
             };
             let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
