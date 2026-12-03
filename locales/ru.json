@@ -598,6 +598,7 @@
   "Connect and update the workspace coordinator to arrange displays.": "Подключите и обновите координатор рабочего места, чтобы расположить экраны.",
   "Display arrangement": "Расположение экранов",
   "Drag displays to match your desk. Displays on the same computer move together.": "Перетащите экраны в соответствии с их расположением на столе. Экраны одного компьютера перемещаются вместе.",
+  "Drag to move": "Перетащите для перемещения",
   "No displays": "Нет экранов",
   "No other display group": "Нет другой группы экранов",
   "On the computer currently visible on the shared monitor, choose Switch here in the workspace before using its screen edges.": "На компьютере, изображение которого сейчас видно на общем мониторе, нажмите «Переключиться сюда» перед использованием краёв экрана.",

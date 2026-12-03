@@ -387,6 +387,7 @@ fn native_two_window_lifecycle_stays_painted_and_sleeps_when_settled() {
                 .style_mut_of(egui::Theme::Dark, |style| style.animation_time = 0.0);
             Ok(Box::new(SmokeApp { shared }))
         }),
+        None,
         Some(probe),
     );
     println!("Native host artifacts: {}", output.display());

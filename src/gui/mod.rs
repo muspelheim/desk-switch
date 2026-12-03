@@ -3,6 +3,8 @@
 pub(crate) mod activity;
 mod devices;
 mod file_progress;
+#[cfg(any(windows, target_os = "linux"))]
+mod geometry;
 mod group;
 mod group_compat;
 mod group_data;

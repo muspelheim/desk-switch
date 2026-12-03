@@ -1,4 +1,5 @@
 //! Reactive egui host: CPU rasterization and retained native-window bitmaps.
+use super::geometry::{Surface as LayoutSurface, WindowLayout};
 use eframe::egui;
 use egui::{Context, ViewportBuilder, ViewportCommand, ViewportId};
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
@@ -48,6 +49,9 @@ pub trait App {
     fn logic(&mut self, ctx: &Context);
     fn ui(&mut self, ui: &mut egui::Ui);
     fn frame_presented(&mut self, _: &Context, _: ViewportId, _: Instant) {}
+    fn geometry_ready(&self, _: ViewportId) -> bool {
+        true
+    }
     fn shutdown(&mut self) {}
     fn raw_input_hook(&mut self, _: &Context, _: &mut egui::RawInput) {}
     #[cfg(windows)]
@@ -85,6 +89,9 @@ struct View {
     focus_after_paint: bool,
     close_cancelled: bool,
     needs_present: bool,
+    geometry_due: Option<Instant>,
+    placement_ready: bool,
+    popup_drag_origin: Option<winit::dpi::PhysicalPosition<i32>>,
     #[cfg(windows)]
     cloaked: bool,
     stats: Stats,
@@ -113,6 +120,7 @@ struct Host {
     creator: Option<Creator>,
     app: Option<Box<dyn App>>,
     root_builder: ViewportBuilder,
+    layout: Option<WindowLayout>,
     views: HashMap<ViewportId, View>,
     renderer: EguiSoftwareRender,
     textures: egui::TexturesDelta,
@@ -152,11 +160,29 @@ impl Host {
         let desired_visible = builder.visible.unwrap_or(true);
         let focus_after_paint = builder.active.unwrap_or(true);
         builder.visible = Some(false); // Paint before the first show; never flash an empty bitmap.
-        let window = Arc::new(
-            egui_winit::create_window(&self.ctx, event_loop, &builder)
-                .map_err(|e| e.to_string())?,
-        );
+        let native = self
+            .layout
+            .as_ref()
+            .and_then(|layout| layout.initial_attributes(id, &self.ctx, event_loop, &builder));
+        let window = Arc::new(if let Some(attributes) = native {
+            let window = event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?;
+            let mut other_properties = builder.clone();
+            other_properties.position = None;
+            other_properties.inner_size = None;
+            other_properties.min_inner_size = None;
+            egui_winit::apply_viewport_builder_to_window(&self.ctx, &window, &other_properties);
+            window
+        } else {
+            egui_winit::create_window(&self.ctx, event_loop, &builder).map_err(|e| e.to_string())?
+        });
         set_window_icons(&window)?;
+        window.set_theme(match self.ctx.options(|options| options.theme_preference) {
+            egui::ThemePreference::Dark => Some(winit::window::Theme::Dark),
+            egui::ThemePreference::Light => Some(winit::window::Theme::Light),
+            egui::ThemePreference::System => None,
+        });
         builder.visible = Some(desired_visible);
         let display = softbuffer::Context::new(event_loop.owned_display_handle())
             .map_err(|e| format!("Could not create the native bitmap context: {e}"))?;
@@ -200,6 +226,9 @@ impl Host {
                 focus_after_paint,
                 close_cancelled: false,
                 needs_present: true,
+                geometry_due: None,
+                placement_ready: false,
+                popup_drag_origin: None,
                 #[cfg(windows)]
                 cloaked: false,
                 stats: Stats::default(),
@@ -210,7 +239,7 @@ impl Host {
 
     fn commands(
         &mut self,
-        _event_loop: &ActiveEventLoop,
+        event_loop: &ActiveEventLoop,
         id: ViewportId,
         commands: Vec<ViewportCommand>,
     ) -> Result<(), String> {
@@ -222,6 +251,7 @@ impl Host {
         for command in commands {
             match command {
                 ViewportCommand::Close if !cancel_close => {
+                    save_placement(&mut self.layout, event_loop, id, view);
                     view.info.events.push(egui::ViewportEvent::Close);
                     view.ui_while_hidden = true;
                     view.next = Some(Instant::now());
@@ -233,9 +263,15 @@ impl Host {
                     if view.desired_visible != visible {
                         view.desired_visible = visible;
                         if visible {
+                            if id == ViewportId::ROOT
+                                && let Some(layout) = &self.layout
+                            {
+                                layout.keep_workspace_visible(event_loop, &view.window);
+                            }
                             view.needs_present = true;
                             view.next = Some(Instant::now());
                         } else {
+                            save_placement(&mut self.layout, event_loop, id, view);
                             view.window.set_visible(false);
                             #[cfg(windows)]
                             if std::mem::take(&mut view.cloaked) {
@@ -247,6 +283,10 @@ impl Host {
                 ViewportCommand::Focus => {
                     view.focus_after_paint = true;
                 }
+                ViewportCommand::StartDrag if id == super::popup::id() => {
+                    view.popup_drag_origin = view.window.outer_position().ok();
+                    ordinary.push(ViewportCommand::StartDrag);
+                }
                 ViewportCommand::Minimized(false) => {
                     if view.window.is_minimized() == Some(true) {
                         // Win32 restore can expose cached workspace pixels before
@@ -256,6 +296,11 @@ impl Host {
                             view.cloaked = windows_cover::set_cloak(&view.window, true);
                         }
                         view.window.set_minimized(false);
+                        if id == ViewportId::ROOT
+                            && let Some(layout) = &self.layout
+                        {
+                            layout.keep_workspace_visible(event_loop, &view.window);
+                        }
                         view.needs_present = true;
                         view.next = Some(Instant::now());
                     }
@@ -311,13 +356,14 @@ impl Host {
                 .copied()
                 .collect::<Vec<_>>();
             for id in retired {
-                if let Some(mut view) = self.views.remove(&id)
-                    && self.trace.is_some()
-                {
-                    if self.retired_views.len() == 64 {
-                        self.retired_views.remove(0);
+                if let Some(mut view) = self.views.remove(&id) {
+                    save_placement(&mut self.layout, event_loop, id, &mut view);
+                    if self.trace.is_some() {
+                        if self.retired_views.len() == 64 {
+                            self.retired_views.remove(0);
+                        }
+                        self.retired_views.push(view_report(&mut view));
                     }
-                    self.retired_views.push(view_report(&mut view));
                 }
             }
         }
@@ -545,10 +591,14 @@ impl Host {
                 return Ok(());
             }
             if will_present && view.window.is_visible() == Some(true) {
-                self.app
-                    .as_mut()
-                    .unwrap()
-                    .frame_presented(&self.ctx, id, Instant::now());
+                let app = self.app.as_mut().unwrap();
+                app.frame_presented(&self.ctx, id, Instant::now());
+                if self.layout.is_some() && !view.placement_ready && app.geometry_ready(id) {
+                    view.placement_ready = true;
+                    if LayoutSurface::from_viewport(id).is_some_and(LayoutSurface::resizable) {
+                        view.geometry_due = Some(Instant::now() + Duration::from_millis(300));
+                    }
+                }
             }
             if view.focus_after_paint {
                 view.window.focus_window();
@@ -775,7 +825,22 @@ impl ApplicationHandler<Wake> for Host {
         if matches!(event, WindowEvent::Moved(_)) {
             view.frame_interval = refresh_interval(&view.window);
         }
+        if self.layout.is_some()
+            && view.desired_visible
+            && view.placement_ready
+            && let Some(surface) = LayoutSurface::from_viewport(id)
+        {
+            let moved_by_drag = matches!(event, WindowEvent::Moved(position)
+                if view.popup_drag_origin.is_some_and(|origin| origin != position));
+            let resized_or_moved = surface.resizable()
+                && matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_));
+            if moved_by_drag || resized_or_moved {
+                // Save once movement has settled, without scheduling a paint.
+                view.geometry_due = Some(Instant::now() + Duration::from_millis(300));
+            }
+        }
         if matches!(event, WindowEvent::CloseRequested) {
+            save_placement(&mut self.layout, event_loop, id, view);
             view.info.events.push(egui::ViewportEvent::Close);
         }
         let response = view.input.on_window_event(&view.window, &event);
@@ -824,6 +889,11 @@ impl ApplicationHandler<Wake> for Host {
             }
         }
         let now = Instant::now();
+        for (&id, view) in &mut self.views {
+            if view.geometry_due.is_some_and(|deadline| deadline <= now) {
+                save_placement(&mut self.layout, event_loop, id, view);
+            }
+        }
         let due: Vec<_> = self
             .views
             .iter()
@@ -861,7 +931,12 @@ impl ApplicationHandler<Wake> for Host {
                 super::activity::clear(&self.ctx);
             }
         }
-        let next = self.views.values().filter_map(|v| v.next).min();
+        let next = self
+            .views
+            .values()
+            .flat_map(|view| [view.next, view.geometry_due])
+            .flatten()
+            .min();
         #[cfg(all(test, windows))]
         let next = next
             .into_iter()
@@ -870,30 +945,60 @@ impl ApplicationHandler<Wake> for Host {
         event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
-    fn exiting(&mut self, _: &ActiveEventLoop) {
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
         // Pending hidden-only uploads are no longer needed once the application exits.
         self.textures.clear();
         self.ctx.set_request_repaint_callback(|_| {});
         if let Some(app) = &mut self.app {
             app.shutdown();
         }
+        for (&id, view) in &mut self.views {
+            save_placement(&mut self.layout, event_loop, id, view);
+        }
         self.write_trace();
     }
 }
 
+fn save_placement(
+    layout: &mut Option<WindowLayout>,
+    event_loop: &ActiveEventLoop,
+    id: ViewportId,
+    view: &mut View,
+) {
+    if view.geometry_due.take().is_some()
+        && let (Some(layout), Some(surface)) = (layout, LayoutSurface::from_viewport(id))
+    {
+        layout.remember(surface, event_loop, &view.window);
+        layout.save();
+    }
+}
+
+#[cfg(debug_assertions)]
 pub fn run(
     builder: ViewportBuilder,
     creator: impl FnOnce(&CreationContext) -> Result<Box<dyn App>, String> + 'static,
 ) -> Result<(), String> {
     #[cfg(all(test, windows))]
-    return run_host(builder, Box::new(creator), None);
+    return run_host(builder, Box::new(creator), None, None);
     #[cfg(not(all(test, windows)))]
-    run_host(builder, Box::new(creator))
+    run_host(builder, Box::new(creator), None)
+}
+
+pub(super) fn run_with_layout(
+    builder: ViewportBuilder,
+    layout: WindowLayout,
+    creator: impl FnOnce(&CreationContext) -> Result<Box<dyn App>, String> + 'static,
+) -> Result<(), String> {
+    #[cfg(all(test, windows))]
+    return run_host(builder, Box::new(creator), Some(layout), None);
+    #[cfg(not(all(test, windows)))]
+    run_host(builder, Box::new(creator), Some(layout))
 }
 
 fn run_host(
     builder: ViewportBuilder,
     creator: Creator,
+    layout: Option<WindowLayout>,
     #[cfg(all(test, windows))] probe: Option<smoke::Probe>,
 ) -> Result<(), String> {
     let mut event_loop_builder = EventLoop::<Wake>::with_user_event();
@@ -925,6 +1030,7 @@ fn run_host(
         creator: Some(creator),
         app: None,
         root_builder: builder,
+        layout,
         views: HashMap::new(),
         renderer: EguiSoftwareRender::new(ColorFieldOrder::Bgra),
         textures: Default::default(),

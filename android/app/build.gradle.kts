@@ -69,8 +69,8 @@ android {
         applicationId = "io.github.deskswitch.remote.experimental"
         minSdk = appMinSdk
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.3.6-experimental"
+        versionCode = 10
+        versionName = "0.3.7-experimental"
     }
     signingConfigs.getByName("debug") { storeFile = rootProject.file(".local/debug.keystore") }
     buildFeatures { buildConfig = true }

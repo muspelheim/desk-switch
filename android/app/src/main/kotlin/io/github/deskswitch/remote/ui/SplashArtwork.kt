@@ -18,6 +18,7 @@ import io.github.deskswitch.remote.R
 
 /** Draws a touchpad signal reaching the desktop and activating its pointer. */
 internal class SplashArtwork(context: Context) : View(context) {
+    private val colors = RemoteStyle.palette(context)
     private val scene = checkNotNull(ContextCompat.getDrawable(context, R.drawable.remote_splash_scene))
     private val emblem = checkNotNull(ContextCompat.getDrawable(context, R.drawable.remote_brand_mark)).mutate().apply {
         colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0.65f) })
@@ -25,7 +26,7 @@ internal class SplashArtwork(context: Context) : View(context) {
     private val title = context.getString(R.string.app_name)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF1F2FF.toInt()
+        color = colors.ink
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textSize = 26f
@@ -66,8 +67,8 @@ internal class SplashArtwork(context: Context) : View(context) {
         scale = minOf(w, h).toFloat() / 360f
         centerX = w / 2f
         centerY = h * 0.44f
-        backdrop = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF151A2D.toInt(), 0xFF10131F.toInt(), Shader.TileMode.CLAMP)
-        halo = RadialGradient(centerX, centerY, 170f * scale, 0x885B60AE.toInt(), 0x005B60AE, Shader.TileMode.CLAMP)
+        backdrop = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), colors.surface, colors.background, Shader.TileMode.CLAMP)
+        halo = RadialGradient(centerX, centerY, 170f * scale, colors.touchpadGlow, colors.touchpadGlow and 0x00FFFFFF, Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {

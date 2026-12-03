@@ -598,6 +598,7 @@
   "Connect and update the workspace coordinator to arrange displays.": "Connectez et mettez à jour le coordinateur de l’espace de travail pour disposer les écrans.",
   "Display arrangement": "Disposition des écrans",
   "Drag displays to match your desk. Displays on the same computer move together.": "Faites glisser les écrans selon leur disposition sur votre bureau. Les écrans d’un même ordinateur se déplacent ensemble.",
+  "Drag to move": "Faites glisser pour déplacer",
   "No displays": "Aucun écran",
   "No other display group": "Aucun autre groupe d’écrans",
   "On the computer currently visible on the shared monitor, choose Switch here in the workspace before using its screen edges.": "Sur l’ordinateur actuellement affiché sur l’écran partagé, choisissez « Basculer ici » dans l’espace de travail avant d’utiliser les bords de son écran.",

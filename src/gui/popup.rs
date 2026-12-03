@@ -108,6 +108,8 @@ impl Popup {
         } else {
             state.open = true;
             state.splash = animate.then(|| Splash::new(ctx)).flatten();
+            #[cfg(any(windows, target_os = "linux"))]
+            super::geometry::set_tray_anchor(ctx, x, y);
             #[cfg(target_os = "linux")]
             super::linux_activation::request(super::linux_activation::Role::Quick);
             state.seen_focus = false;
@@ -624,10 +626,37 @@ fn content(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Desk Switch").size(19.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("×").clicked() {
                         send(Action::QuickClose);
+                    }
+                    let (rect, handle) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+                        egui::Sense::drag(),
+                    );
+                    let handle = handle
+                        .on_hover_cursor(egui::CursorIcon::Grab)
+                        .on_hover_text(crate::i18n::tr("Drag to move"));
+                    let painter = ui.painter_at(rect);
+                    let center = rect.left_center() + egui::vec2(4.0, 0.0);
+                    for y in [-4.0, 0.0, 4.0] {
+                        for x in [-2.0, 2.0] {
+                            painter.circle_filled(
+                                center + egui::vec2(x, y),
+                                1.0,
+                                ui.visuals().weak_text_color(),
+                            );
+                        }
+                    }
+                    painter.text(
+                        rect.left_center() + egui::vec2(14.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        "Desk Switch",
+                        egui::FontId::proportional(19.0),
+                        ui.visuals().text_color(),
+                    );
+                    if handle.drag_started_by(egui::PointerButton::Primary) {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
                     }
                 });
             });
@@ -933,6 +962,44 @@ fn footer_actions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_controls_header_starts_a_native_move() {
+        let ctx = egui::Context::default();
+        let input = |events| egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, preferred_size())),
+            events,
+            ..Default::default()
+        };
+        let render = |ui: &mut egui::Ui| {
+            content(ui, &Snapshot::default(), |_| {});
+        };
+        let start = egui::pos2(72.0, 27.0);
+        let _ = ctx.run_ui(input(Vec::new()), render);
+        let _ = ctx.run_ui(
+            input(vec![
+                egui::Event::PointerMoved(start),
+                egui::Event::PointerButton {
+                    pos: start,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]),
+            render,
+        );
+        let result = ctx.run_ui(
+            input(vec![egui::Event::PointerMoved(
+                start + egui::vec2(36.0, 2.0),
+            )]),
+            render,
+        );
+        assert!(
+            result.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .contains(&egui::ViewportCommand::StartDrag)
+        );
+    }
 
     #[test]
     fn each_closed_popup_gets_its_own_tray_splash() {

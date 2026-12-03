@@ -52,6 +52,7 @@ pub(in crate::gui) fn palette(ui: &egui::Ui) -> Palette {
 }
 
 pub(in crate::gui) fn motion(ctx: &egui::Context, reduced: bool) {
+    let reduced = reduced || !super::super::splash::system_allows_motion();
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("reduced-motion"), reduced));
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut style = (*ctx.style_of(theme)).clone();
@@ -61,15 +62,24 @@ pub(in crate::gui) fn motion(ctx: &egui::Context, reduced: bool) {
 }
 
 pub(in crate::gui) fn style(ctx: &egui::Context, preference: &str) {
-    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(match preference {
+    let system_theme = match preference {
         "light" => egui::SystemTheme::Light,
-        "dark" => egui::SystemTheme::Dark,
-        _ => egui::SystemTheme::SystemDefault,
-    }));
+        "system" => egui::SystemTheme::SystemDefault,
+        _ => egui::SystemTheme::Dark,
+    };
+    ctx.send_viewport_cmd_to(
+        egui::ViewportId::ROOT,
+        egui::ViewportCommand::SetTheme(system_theme),
+    );
+    for id in [super::super::popup::id(), super::super::file_progress::id()] {
+        if ctx.input(|input| input.raw.viewports.contains_key(&id)) {
+            ctx.send_viewport_cmd_to(id, egui::ViewportCommand::SetTheme(system_theme));
+        }
+    }
     ctx.set_theme(match preference {
         "light" => egui::ThemePreference::Light,
-        "dark" => egui::ThemePreference::Dark,
-        _ => egui::ThemePreference::System,
+        "system" => egui::ThemePreference::System,
+        _ => egui::ThemePreference::Dark,
     });
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let colors = Palette::new(theme == egui::Theme::Dark);
@@ -148,7 +158,7 @@ pub(in crate::gui) fn contrast_color(color: Color32, dark: bool) -> Color32 {
     }
 }
 pub(in crate::gui) const THEMES: [(&str, &str); 3] = [
-    ("system", "Как в системе"),
-    ("light", "Светлая"),
     ("dark", "Тёмная"),
+    ("light", "Светлая"),
+    ("system", "Как в системе"),
 ];

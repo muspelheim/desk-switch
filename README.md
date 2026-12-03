@@ -32,6 +32,8 @@ A short animation leads into the workspace on a foreground launch. In **Settings
 
 Left-click the tray icon for a compact workspace diagram, direct computer switching, sharing controls and per-computer volume. Right-click opens the native menu. **X** hides the window in the tray; **Quit application** exits.
 
+Drag the Quick Controls header to move the panel. Desk Switch remembers that position separately from the workspace and file transfer windows. The workspace and file transfer windows also remember their last normal size.
+
 Device connections animate briefly when routes change, then settle. Activity indicators fade in and out; renewed activity reverses a fade from its current opacity. Hidden windows stop rendering. On Windows, the visible keyboard and mouse respond to local physical key presses, clicks, scrolling and movement direction. Input feedback is temporary and is never saved or sent over the network. Expand **Sharing & volume** in the main window for source choices and additional controls.
 
 ![Desk Switch tray popup with sharing controls and per-computer volume](docs/workspace-quick-controls.png)

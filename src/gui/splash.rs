@@ -158,6 +158,7 @@ impl Splash {
 
     fn paint_scene(&self, ui: &egui::Ui, time: f32, compact: bool) {
         let bounds = ui.max_rect();
+        let dark = ui.visuals().dark_mode;
         let painter = ui
             .ctx()
             .layer_painter(egui::LayerId::new(
@@ -171,7 +172,7 @@ impl Splash {
             .min(1.0);
         let center = bounds.center() - Vec2::new(0.0, if compact { 42.0 } else { 52.0 }) * scale;
 
-        artwork::backdrop(&painter, bounds, center, scale, time, opacity);
+        artwork::backdrop(&painter, bounds, center, scale, time, opacity, dark);
         let rise = ease_out(0.0, 0.83, time);
         let stage_center = center + Vec2::new(0.0, -22.0 + (1.0 - rise) * 13.0) * scale;
         let width = (600.0 + 64.0 * rise) * scale;
@@ -190,17 +191,19 @@ impl Splash {
             time,
             opacity,
         );
-        self.paint_title(&painter, center, scale, opacity, compact);
+        self.paint_title(ui, &painter, center, scale, opacity, compact);
     }
 
     fn paint_title(
         &self,
+        ui: &egui::Ui,
         painter: &Painter,
         center: Pos2,
         scale: f32,
         opacity: f32,
         compact: bool,
     ) {
+        let colors = super::view::palette(ui);
         let point = |height| center + Vec2::new(0.0, height * scale);
         painter.text(
             point(if compact { 232.0 } else { 198.0 }),
@@ -211,7 +214,7 @@ impl Splash {
             } else {
                 41.0 * scale
             }),
-            Color32::from_rgb(239, 246, 255).gamma_multiply(opacity),
+            colors.ink.gamma_multiply(opacity),
         );
         if !compact {
             painter.text(
@@ -219,7 +222,7 @@ impl Splash {
                 egui::Align2::CENTER_CENTER,
                 self.tagline.as_ref(),
                 FontId::proportional(16.0 * scale),
-                Color32::from_rgb(173, 192, 220).gamma_multiply(opacity),
+                colors.muted.gamma_multiply(opacity),
             );
         }
     }
@@ -234,7 +237,7 @@ fn request_frame_after(ctx: &egui::Context, viewport: egui::ViewportId, delay: D
 }
 
 #[cfg(windows)]
-fn system_allows_motion() -> bool {
+pub(super) fn system_allows_motion() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
     };
@@ -252,9 +255,20 @@ fn system_allows_motion() -> bool {
     success == 0 || enabled != 0
 }
 
-#[cfg(not(windows))]
-fn system_allows_motion() -> bool {
-    true
+#[cfg(target_os = "linux")]
+pub(super) fn system_allows_motion() -> bool {
+    use gtk::gio::{Settings, SettingsBackend, SettingsSchemaSource, prelude::SettingsExt};
+    SettingsSchemaSource::default()
+        .and_then(|source| source.lookup("org.gnome.desktop.interface", true))
+        .filter(|schema| schema.has_key("enable-animations"))
+        .is_none_or(|schema| {
+            Settings::new_full(&schema, None::<&SettingsBackend>, None).boolean("enable-animations")
+        })
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn system_allows_motion() -> bool {
+    !objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
 fn smooth(start: f32, end: f32, time: f32) -> f32 {

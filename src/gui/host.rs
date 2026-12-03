@@ -1,8 +1,8 @@
 //! Connects the desktop presentation model to the platform window host.
 
-#[cfg(any(windows, target_os = "linux"))]
-use super::software;
 use super::{Desktop, model::Preferences, runtime::LaunchMode, splash::Splash, tray};
+#[cfg(any(windows, target_os = "linux"))]
+use super::{geometry::WindowLayout, software};
 use crate::config;
 use anyhow::{Context, Result};
 use eframe::egui;
@@ -71,7 +71,7 @@ pub fn run_at(start_hidden: bool, dir: PathBuf) -> Result<()> {
         ..Default::default()
     };
     #[cfg(any(windows, target_os = "linux"))]
-    return software::run(options.viewport, move |cc| {
+    return software::run_with_layout(options.viewport, WindowLayout::load(&dir), move |cc| {
         let desktop = HostedDesktop::new(cc.egui_ctx.clone(), dir, start_hidden);
         #[cfg(windows)]
         let desktop = desktop.listen_for_activation(&cc.egui_ctx, activation_event);
@@ -299,6 +299,10 @@ impl software::App for HostedDesktop {
         } else if viewport == super::popup::id() {
             self.desktop.quick.frame_presented(ctx, at);
         }
+    }
+
+    fn geometry_ready(&self, viewport: egui::ViewportId) -> bool {
+        viewport != egui::ViewportId::ROOT || self.splash.is_none()
     }
 }
 

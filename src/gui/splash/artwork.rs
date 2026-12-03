@@ -14,14 +14,29 @@ pub(super) fn backdrop(
     scale: f32,
     time: f32,
     opacity: f32,
+    dark: bool,
 ) {
     let mut field = Mesh::default();
-    for (point, color) in [
-        (bounds.left_top(), Color32::from_rgb(9, 15, 29)),
-        (bounds.right_top(), Color32::from_rgb(21, 22, 50)),
-        (bounds.right_bottom(), Color32::from_rgb(9, 12, 24)),
-        (bounds.left_bottom(), Color32::from_rgb(10, 17, 34)),
-    ] {
+    let colors = if dark {
+        [(9, 15, 29), (21, 22, 50), (9, 12, 24), (10, 17, 34)]
+    } else {
+        [
+            (252, 253, 255),
+            (226, 232, 252),
+            (239, 242, 250),
+            (249, 251, 255),
+        ]
+    };
+    for (point, (red, green, blue)) in [
+        bounds.left_top(),
+        bounds.right_top(),
+        bounds.right_bottom(),
+        bounds.left_bottom(),
+    ]
+    .into_iter()
+    .zip(colors)
+    {
+        let color = Color32::from_rgb(red, green, blue);
         field.colored_vertex(point, color.gamma_multiply(opacity));
     }
     field.add_triangle(0, 1, 2);
