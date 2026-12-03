@@ -36,7 +36,7 @@ fn load_texture(
     if feather {
         // Blend the opaque generated plate into the full-window backdrop.
         let width = image.width as usize;
-        for (index, pixel) in image.rgba.chunks_exact_mut(4).enumerate() {
+        for (index, pixel) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = (index % width) as f32 / (image.width - 1) as f32;
             let y = (index / width) as f32 / (image.height - 1) as f32;
             let sides = smooth(0.0, 0.045, x.min(1.0 - x));
