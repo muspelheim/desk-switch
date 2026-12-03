@@ -17,6 +17,8 @@ use winit::{
 
 #[cfg(all(test, windows))]
 mod smoke;
+#[cfg(windows)]
+mod windows_cover;
 
 pub(super) const BACKEND: &str = if cfg!(windows) {
     "CPU / Windows GDI"
@@ -45,6 +47,7 @@ pub struct CreationContext {
 pub trait App {
     fn logic(&mut self, ctx: &Context);
     fn ui(&mut self, ui: &mut egui::Ui);
+    fn frame_presented(&mut self, _: &Context, _: ViewportId, _: Instant) {}
     fn shutdown(&mut self) {}
     fn raw_input_hook(&mut self, _: &Context, _: &mut egui::RawInput) {}
     #[cfg(windows)]
@@ -82,6 +85,8 @@ struct View {
     focus_after_paint: bool,
     close_cancelled: bool,
     needs_present: bool,
+    #[cfg(windows)]
+    cloaked: bool,
     stats: Stats,
 }
 
@@ -195,6 +200,8 @@ impl Host {
                 focus_after_paint,
                 close_cancelled: false,
                 needs_present: true,
+                #[cfg(windows)]
+                cloaked: false,
                 stats: Stats::default(),
             },
         );
@@ -226,9 +233,14 @@ impl Host {
                     if view.desired_visible != visible {
                         view.desired_visible = visible;
                         if visible {
+                            view.needs_present = true;
                             view.next = Some(Instant::now());
                         } else {
                             view.window.set_visible(false);
+                            #[cfg(windows)]
+                            if std::mem::take(&mut view.cloaked) {
+                                windows_cover::set_cloak(&view.window, false);
+                            }
                         }
                     }
                 }
@@ -237,13 +249,14 @@ impl Host {
                 }
                 ViewportCommand::Minimized(false) => {
                     if view.window.is_minimized() == Some(true) {
-                        // Keep a valid retained bitmap across the native restore.
-                        // SW_RESTORE can reveal the window before the next UI pass.
-                        if !view.pixels.is_empty() && view.size != [0, 0] {
-                            present(view)?;
-                            view.stats.retained_presentations += 1;
+                        // Win32 restore can expose cached workspace pixels before
+                        // the restored geometry is available to the first paint.
+                        #[cfg(windows)]
+                        {
+                            view.cloaked = windows_cover::set_cloak(&view.window, true);
                         }
                         view.window.set_minimized(false);
+                        view.needs_present = true;
                         view.next = Some(Instant::now());
                     }
                 }
@@ -430,12 +443,23 @@ impl Host {
         if size.width == 0 || size.height == 0 {
             return Ok(());
         }
+        // A hidden GDI window can still retain its previous compositor surface.
+        // Map it under cover so BitBlt writes to a real, covered window DC.
+        #[cfg(windows)]
+        if view.desired_visible && view.window.is_visible() != Some(true) && !view.cloaked {
+            view.cloaked = windows_cover::set_cloak(&view.window, true);
+            if view.cloaked {
+                view.window.set_visible(true);
+                view.needs_present = true;
+            }
+        }
         let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         let dimensions = [size.width, size.height];
         let changed = view.size != dimensions
             || view.pixels_per_point != output.pixels_per_point
             || view.texture_epoch != self.texture_epoch
             || !same_scene(&view.primitives, &primitives);
+        let will_present = changed || view.needs_present;
         if changed {
             if self.trace.is_some() {
                 let reason = if view.size != dimensions {
@@ -505,8 +529,26 @@ impl Host {
             view.next = Some(Instant::now());
         }
         if view.desired_visible {
-            if view.window.is_visible() != Some(true) {
+            let was_visible = view.window.is_visible() == Some(true);
+            if !was_visible {
                 view.window.set_visible(true);
+            }
+            #[cfg(windows)]
+            if std::mem::take(&mut view.cloaked) {
+                windows_cover::reveal(&view.window)?;
+            }
+            #[cfg(target_os = "linux")]
+            if !was_visible {
+                // X11 mapping is asynchronous. The unmapped drawable can lose
+                // its pixels, so wait for an expose and present the cover again.
+                view.needs_present = true;
+                return Ok(());
+            }
+            if will_present && view.window.is_visible() == Some(true) {
+                self.app
+                    .as_mut()
+                    .unwrap()
+                    .frame_presented(&self.ctx, id, Instant::now());
             }
             if view.focus_after_paint {
                 view.window.focus_window();
@@ -704,7 +746,7 @@ impl ApplicationHandler<Wake> for Host {
             let size = view.window.inner_size();
             let cached = !view.pixels.is_empty() && view.size == [size.width, size.height];
             let due = view.next.is_some_and(|next| next <= Instant::now());
-            if cached && !due {
+            if cached && !due && !view.needs_present {
                 if view.desired_visible && view.window.is_minimized() != Some(true) {
                     view.stats.retained_presentations += 1;
                     if let Err(error) = present(view) {
@@ -738,6 +780,7 @@ impl ApplicationHandler<Wake> for Host {
         }
         let response = view.input.on_window_event(&view.window, &event);
         if response.repaint
+            || (view.needs_present && matches!(event, WindowEvent::Occluded(_)))
             || matches!(
                 event,
                 WindowEvent::CloseRequested | WindowEvent::RedrawRequested

@@ -34,7 +34,7 @@ ACL and recoverable-recycle proofs are required on Windows CI; the Explorer and 
 
 ## Desktop artwork
 
-The built-in GPT Image tool generated the desktop and Android emblems and the launch illustrations. Run `python tools/render_icon.py` with Pillow to export the native launcher and tray resources. The launch illustrations are `assets/splash-workstations.png` and `android/app/src/main/res/drawable-nodpi/remote_splash_scene.png`. [Icon concepts and master artwork](assets/icon-options/README.md)
+The built-in GPT Image tool generated the desktop and Android emblems and the launch illustrations. Run `python tools/render_icon.py` with Pillow to export the native launcher and tray resources. The desktop animation composites `assets/splash-handoff-workstations.png` and `assets/splash-handoff-window.png` with the animated cursor. The Android launch illustration is `android/app/src/main/res/drawable-nodpi/remote_splash_scene.png`. [Icon concepts and master artwork](assets/icon-options/README.md)
 
 To record the native desktop launch, build the `diagnostic` profile and run `gui-preview shared-four-splash --state-dir <absolute-test-profile>` with `DESK_SWITCH_CAPTURE_SEQUENCE` set to a new absolute directory. The preview exits after the handoff and writes the native PNG frames and their elapsed times in `frames.json`. Use the timestamps to preserve the original playback speed.
 

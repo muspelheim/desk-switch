@@ -44,9 +44,13 @@ impl Desktop {
                 self.quick.close(ctx);
                 self.start_hidden = false;
                 self.hidden = false;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                for command in [
+                    egui::ViewportCommand::Visible(true),
+                    egui::ViewportCommand::Minimized(false),
+                    egui::ViewportCommand::Focus,
+                ] {
+                    ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, command);
+                }
             }
             Action::Switch => self.switch(),
             Action::MonitorSwitch => self.switch_monitor(ctx),
@@ -76,7 +80,12 @@ impl Desktop {
                 }
             }
             Action::Sound => self.toggle_audio(),
-            Action::QuickOpen { x, y } => self.quick.open(ctx, x, y),
+            Action::QuickOpen { x, y } => self.quick.open(
+                ctx,
+                x,
+                y,
+                self.prefs.show_splash_from_tray && !self.prefs.reduced_motion,
+            ),
             #[cfg(target_os = "linux")]
             Action::TraySetup => {
                 self.page = Page::Application;
@@ -93,7 +102,11 @@ impl Desktop {
             Action::Hide => {
                 if self.tray.as_ref().is_some_and(tray::Tray::available) {
                     self.hidden = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    self.tray_splash_pending = false;
+                    ctx.send_viewport_cmd_to(
+                        egui::ViewportId::ROOT,
+                        egui::ViewportCommand::Visible(false),
+                    );
                 }
             }
             Action::Quit => {

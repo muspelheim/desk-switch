@@ -1,10 +1,13 @@
 use super::{
     Action, Desktop,
+    splash::Splash,
     view::{palette, primary_button},
 };
 use crate::workspace::{AudioLevel, Plan};
 use eframe::egui::{self, Color32, Pos2, RichText, Vec2};
 use std::sync::{Arc, Mutex, mpsc::Sender};
+#[cfg(any(windows, target_os = "linux"))]
+use std::time::Instant;
 
 const WIDTH: f32 = 420.0;
 const HEIGHT: f32 = 748.0;
@@ -70,6 +73,7 @@ struct Level {
 }
 struct State {
     open: bool,
+    splash: Option<Splash>,
     seen_focus: bool,
     placement: egui::Rect,
     snapshot: Snapshot,
@@ -87,6 +91,7 @@ impl Popup {
         Self {
             state: Arc::new(Mutex::new(State {
                 open: false,
+                splash: None,
                 seen_focus: false,
                 placement: egui::Rect::from_min_size(Pos2::ZERO, preferred_size()),
                 snapshot: Snapshot::default(),
@@ -94,13 +99,15 @@ impl Popup {
             send,
         }
     }
-    pub fn open(&self, ctx: &egui::Context, x: i32, y: i32) {
+    pub fn open(&self, ctx: &egui::Context, x: i32, y: i32, animate: bool) {
         let mut state = self.state.lock().unwrap();
         if state.open {
             state.open = false;
+            state.splash = None;
             ctx.send_viewport_cmd_to(id(), egui::ViewportCommand::Close);
         } else {
             state.open = true;
+            state.splash = animate.then(|| Splash::new(ctx)).flatten();
             #[cfg(target_os = "linux")]
             super::linux_activation::request(super::linux_activation::Role::Quick);
             state.seen_focus = false;
@@ -113,6 +120,7 @@ impl Popup {
             let mut state = self.state.lock().unwrap();
             let open = state.open;
             state.open = false;
+            state.splash = None;
             open
         };
         if was_open {
@@ -122,6 +130,13 @@ impl Popup {
     pub fn repaint(&self, ctx: &egui::Context) {
         if self.state.lock().unwrap().open {
             ctx.request_repaint_of(id());
+        }
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    pub(super) fn frame_presented(&self, ctx: &egui::Context, at: Instant) {
+        if let Some(splash) = &mut self.state.lock().unwrap().splash {
+            splash.start_after_present(ctx, id(), at);
         }
     }
 }
@@ -527,21 +542,37 @@ impl Desktop {
                 .with_always_on_top()
                 .with_active(!probing),
             move |ui, _| {
-                let (snapshot, close) = {
+                let (snapshot, close, splash) = {
                     let mut state = state.lock().unwrap();
                     let focused = ui.ctx().input(|i| i.viewport().focused);
                     if focused == Some(true) {
                         state.seen_focus = true;
                     }
                     let close = ui.ctx().input(|i| {
-                        i.viewport().close_requested() || i.key_pressed(egui::Key::Escape)
+                        i.viewport().close_requested()
+                            || (state.splash.is_none() && i.key_pressed(egui::Key::Escape))
                     }) || (!probing && state.seen_focus && focused == Some(false));
-                    (state.snapshot.clone(), close)
+                    let time = state
+                        .splash
+                        .as_mut()
+                        .and_then(|splash| splash.next(ui.ctx()));
+                    if time.is_none() || close {
+                        state.splash = None;
+                    }
+                    let splash = state.splash.clone().zip(time);
+                    (state.snapshot.clone(), close, splash)
                 };
                 if close {
                     state.lock().unwrap().open = false;
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     root.request_repaint_of(egui::ViewportId::ROOT);
+                    return;
+                }
+                if let Some((_, time)) = &splash
+                    && !Splash::reveals_workspace(*time)
+                {
+                    let (splash, time) = splash.unwrap();
+                    splash.paint_compact(ui, time);
                     return;
                 }
                 let popup_ctx = ui.ctx().clone();
@@ -558,6 +589,9 @@ impl Desktop {
                     }
                     super::tray::dispatch(&send, &root, action);
                 });
+                if let Some((splash, time)) = splash {
+                    splash.paint_compact(ui, time);
+                }
             },
         );
     }
@@ -899,6 +933,25 @@ fn footer_actions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_closed_popup_gets_its_own_tray_splash() {
+        let ctx = egui::Context::default();
+        let (send, _) = std::sync::mpsc::channel();
+        let popup = Popup::new(send);
+        let allowed = Splash::new(&ctx).is_some();
+
+        popup.open(&ctx, 0, 0, false);
+        assert!(popup.state.lock().unwrap().splash.is_none());
+        popup.close(&ctx);
+
+        popup.open(&ctx, 0, 0, true);
+        assert_eq!(popup.state.lock().unwrap().splash.is_some(), allowed);
+        popup.open(&ctx, 0, 0, true);
+        let state = popup.state.lock().unwrap();
+        assert!(!state.open);
+        assert!(state.splash.is_none());
+    }
 
     #[test]
     fn popup_pause_can_be_resumed_and_does_not_disable_manual_switching() {

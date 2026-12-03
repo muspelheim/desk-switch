@@ -13,6 +13,7 @@ fn launch_and_explicit_tray_open_use_separate_persisted_preferences() {
         (true, false, false),
         (false, true, false),
         (false, false, false),
+        (true, true, false),
         (true, true, true),
     ] {
         Preferences {

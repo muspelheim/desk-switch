@@ -285,6 +285,21 @@ impl software::App for HostedDesktop {
     fn ui(&mut self, ui: &mut egui::Ui) {
         self.paint(ui, software::App::ui);
     }
+
+    fn frame_presented(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: egui::ViewportId,
+        at: std::time::Instant,
+    ) {
+        if viewport == egui::ViewportId::ROOT {
+            if let Some(splash) = &mut self.splash {
+                splash.start_after_present(ctx, viewport, at);
+            }
+        } else if viewport == super::popup::id() {
+            self.desktop.quick.frame_presented(ctx, at);
+        }
+    }
 }
 
 impl eframe::App for Desktop {

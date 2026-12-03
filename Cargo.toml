@@ -1,6 +1,6 @@
 [package]
 name = "desk-switch"
-version = "0.11.6"
+version = "0.11.7"
 edition = "2024"
 rust-version = "1.99"
 license = "GPL-3.0-or-later"
@@ -72,6 +72,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_LibraryLoader",

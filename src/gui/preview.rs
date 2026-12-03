@@ -382,6 +382,15 @@ impl super::software::App for PreviewApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         eframe::App::raw_input_hook(self, ctx, input);
     }
+
+    fn frame_presented(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: egui::ViewportId,
+        at: std::time::Instant,
+    ) {
+        super::software::App::frame_presented(&mut self.desktop, ctx, viewport, at);
+    }
 }
 
 impl Desktop {
