@@ -1,6 +1,12 @@
 //! Connects the desktop presentation model to the platform window host.
 
-use super::{Desktop, model::Preferences, runtime::LaunchMode, splash::Splash, tray};
+use super::{
+    Desktop,
+    model::Preferences,
+    runtime::LaunchMode,
+    splash::{Frame, Splash},
+    tray,
+};
 #[cfg(any(windows, target_os = "linux"))]
 use super::{geometry::WindowLayout, software};
 use crate::config;
@@ -218,7 +224,7 @@ impl HostedDesktop {
         time: f32,
         workspace: impl FnOnce(&mut Desktop, &mut egui::Ui),
     ) {
-        self.paint_at(ui, time, workspace);
+        self.paint_at(ui, Frame::at(time * 1000.0), workspace);
     }
 
     fn update_splash(&mut self, ctx: &egui::Context) {
@@ -236,12 +242,12 @@ impl HostedDesktop {
     }
 
     fn paint(&mut self, ui: &mut egui::Ui, workspace: impl FnOnce(&mut Desktop, &mut egui::Ui)) {
-        let time = self
+        let frame = self
             .splash
             .as_mut()
             .and_then(|splash| splash.next(ui.ctx()));
-        if let Some(time) = time {
-            self.paint_at(ui, time, workspace);
+        if let Some(frame) = frame {
+            self.paint_at(ui, frame, workspace);
         } else {
             self.splash = None;
             workspace(&mut self.desktop, ui);
@@ -251,15 +257,18 @@ impl HostedDesktop {
     fn paint_at(
         &mut self,
         ui: &mut egui::Ui,
-        time: f32,
+        frame: Frame,
         workspace: impl FnOnce(&mut Desktop, &mut egui::Ui),
     ) {
-        if self.splash.is_none() || Splash::reveals_workspace(time) {
+        let Some(splash) = &self.splash else {
+            workspace(&mut self.desktop, ui);
+            return;
+        };
+        // The workspace stays unbuilt behind the scene until just before the iris opens onto it.
+        if frame.builds_workspace() {
             workspace(&mut self.desktop, ui);
         }
-        if let Some(splash) = &self.splash {
-            splash.paint(ui, time);
-        }
+        splash.paint(ui, frame);
     }
 }
 

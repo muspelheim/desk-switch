@@ -20,9 +20,10 @@ internal class RemotePreview private constructor(private val activity: Activity,
     val opensControls get() = name == "settings" || expandsUpdates || focusesAppearance
     val expandsUpdates get() = name == "updates"
     val focusesAppearance get() = name == "appearance"
-    val splashFraction: Float
-        get() = activity.intent.getFloatExtra("splash-fraction", 0.65f)
-            .takeIf { it in 0f..1f } ?: 0.65f
+    /** The splash fixture holds the scene at this intro time; the charge peaks at 910 ms. */
+    val splashMillis: Float
+        get() = activity.intent.getFloatExtra(StartupSplash.DEBUG_PHASE, 960f)
+            .takeIf { it in 0f..SplashTimeline.END } ?: 960f
 
     fun state(): ScreenState {
         val controls = PointerSettings(mode = if (name == "joystick") PointerMode.JOYSTICK else PointerMode.TOUCHPAD)

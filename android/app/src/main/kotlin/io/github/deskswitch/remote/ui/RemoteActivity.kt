@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -78,6 +79,7 @@ class RemoteActivity : ComponentActivity() {
     private lateinit var screen: RemoteScreen
     private lateinit var controlsSheet: ControlsSheet
     private var discovery: ComputerDiscovery? = null
+    private var splash: StartupSplash? = null
     private var restoreControls = false
     private var resumed = false
 
@@ -113,7 +115,7 @@ class RemoteActivity : ComponentActivity() {
         applyInsets(views, landscape)
         setContentView(content)
         if (savedInstanceState == null && preview == null && model.appearance.value.showSplashOnLaunch) {
-            StartupSplash.attach(this, content)
+            splash = StartupSplash.attach(this, content) { splash = null }
         }
         val fixture = preview
         if (fixture == null) {
@@ -128,7 +130,7 @@ class RemoteActivity : ComponentActivity() {
                     content.post(::openControls)
                 }
                 fixture.name == "splash" -> {
-                    StartupSplash.attach(this, content, previewFraction = fixture.splashFraction)
+                    StartupSplash.attach(this, content, heldMillis = fixture.splashMillis)
                     fixture.capture(findViewById(android.R.id.content))
                 }
                 else -> fixture.capture(content)
@@ -305,6 +307,11 @@ class RemoteActivity : ComponentActivity() {
             pad?.remoteTouch(false)
         }
         return handled
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_DOWN && splash?.skip() == true) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {

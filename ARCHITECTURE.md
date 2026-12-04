@@ -89,7 +89,7 @@ Beside the executable the updater stages `.desk-switch-download`, `.desk-switch-
 
 `gui/host.rs` opens the desktop profile and connects the native renderer to `Desktop`, the shared view model defined in `gui/mod.rs`. Windows and Linux use the CPU renderer in `gui/software.rs`. macOS uses the eframe adapter in the host.
 
-`gui/splash.rs` paints the finite foreground startup animation. The host runs the desktop logic while the animation plays and drops the animation state when the workspace is revealed, skipped, hidden or minimized. Background launches and reduced-motion profiles start with the regular workspace lifecycle.
+`gui/splash.rs` runs the finite foreground startup animation on the wall clock, so a late paint skips frames instead of stretching it. `gui/splash/scene.rs` draws it procedurally in the theme's colours (two steel monitors joined by a link, a cursor crossing between them, an iris onto the workspace) with the mesh helpers in `gui/splash/mesh.rs`. The host runs the desktop logic while the animation plays, builds the workspace only once the iris opens, and drops the animation state when it ends, after a click or Esc has run the ending, or when the window is hidden or minimized. Background launches and reduced-motion profiles start with the regular workspace lifecycle.
 
 Diagnostic builds support `gui-preview shared-four-splash --state-dir PATH` for an isolated workspace. Set `DESK_SWITCH_CAPTURE_TO` to an absolute PNG path to save a still from the application renderer and exit without registering a tray icon.
 

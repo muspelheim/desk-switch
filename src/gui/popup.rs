@@ -554,14 +554,14 @@ impl Desktop {
                         i.viewport().close_requested()
                             || (state.splash.is_none() && i.key_pressed(egui::Key::Escape))
                     }) || (!probing && state.seen_focus && focused == Some(false));
-                    let time = state
+                    let frame = state
                         .splash
                         .as_mut()
                         .and_then(|splash| splash.next(ui.ctx()));
-                    if time.is_none() || close {
+                    if frame.is_none() || close {
                         state.splash = None;
                     }
-                    let splash = state.splash.clone().zip(time);
+                    let splash = state.splash.clone().zip(frame);
                     (state.snapshot.clone(), close, splash)
                 };
                 if close {
@@ -570,11 +570,11 @@ impl Desktop {
                     root.request_repaint_of(egui::ViewportId::ROOT);
                     return;
                 }
-                if let Some((_, time)) = &splash
-                    && !Splash::reveals_workspace(*time)
+                // The controls stay unbuilt behind the scene until just before the iris opens onto them.
+                if let Some((splash, frame)) = &splash
+                    && !frame.builds_workspace()
                 {
-                    let (splash, time) = splash.unwrap();
-                    splash.paint_compact(ui, time);
+                    splash.paint(ui, *frame);
                     return;
                 }
                 let popup_ctx = ui.ctx().clone();
@@ -591,8 +591,8 @@ impl Desktop {
                     }
                     super::tray::dispatch(&send, &root, action);
                 });
-                if let Some((splash, time)) = splash {
-                    splash.paint_compact(ui, time);
+                if let Some((splash, frame)) = splash {
+                    splash.paint(ui, frame);
                 }
             },
         );

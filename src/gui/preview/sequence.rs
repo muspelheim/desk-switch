@@ -9,8 +9,8 @@ use std::{
 };
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(32);
-// Leave time after the 1.45 s intro for the workspace to register in the recording.
-const FINISH: Duration = Duration::from_millis(1780);
+// Leave time after the 1.75 s intro for the workspace to register in the recording.
+const FINISH: Duration = Duration::from_millis(2080);
 
 pub(super) type Frames = Vec<(u64, Arc<egui::ColorImage>)>;
 pub(super) type Completion = Result<Frames, &'static str>;

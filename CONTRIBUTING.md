@@ -34,16 +34,9 @@ ACL and recoverable-recycle proofs are required on Windows CI; the Explorer and 
 
 ## Desktop artwork
 
-The built-in GPT Image tool generated the desktop and Android emblems and the launch illustrations. Run `python tools/render_icon.py` with Pillow to export the native launcher and tray resources. The desktop animation composites `assets/splash-handoff-workstations.png` and `assets/splash-handoff-window.png` with the animated cursor. The Android launch illustration is `android/app/src/main/res/drawable-nodpi/remote_splash_scene.png`. [Icon concepts and master artwork](assets/icon-options/README.md)
+The built-in GPT Image tool generated the desktop and Android emblems. Run `python tools/render_icon.py` with Pillow to export the native launcher and tray resources. The desktop launch animation uses no artwork: `src/gui/splash/scene.rs` draws its steel monitors, link and cursor as vertex-coloured meshes on every frame. The Android remote draws the same scene with Android's canvas in `android/app/src/main/kotlin/io/github/deskswitch/remote/ui/Splash*.kt`, on the timeline in `SplashTimeline.kt`. [Icon concepts and master artwork](assets/icon-options/README.md)
 
-To record the native desktop launch, build the `diagnostic` profile and run `gui-preview shared-four-splash --state-dir <absolute-test-profile>` with `DESK_SWITCH_CAPTURE_SEQUENCE` set to a new absolute directory. The preview exits after the handoff and writes the native PNG frames and their elapsed times in `frames.json`. Use the timestamps to preserve the original playback speed.
-
-<details>
-<summary>Desktop splash illustration prompt</summary>
-
-> Original unbranded splash hero illustration for Desk Switch Windows, genuine transparency, wide 3:2. Two distinct physical desktop workstations standing side by side, both on simple stands, with one shared graphite compact keyboard and mouse low between them. The left screen displays two simple offset window shapes on slate blue, the right uses a mostly empty quiet indigo workspace. Screen surfaces left and right must be clear for an animated cursor to be overlaid later. Leave a small but very clear gap between the two monitors for future signal animation. Both monitors fully visible, equally weighted, read instantly as two physical computers sharing input. Premium believable anodized graphite hardware, gentle 3/4 studio product lighting, muted icy blue and periwinkle accents, enough edge highlight and contrast for a very dark navy app background. True transparent edges with only restrained shadows immediately under the hardware. No stock background, no oversized logo or stylized emblem, no text, no branding, no graphic overlays, no green, no cursor, no signal lines. The devices themselves are the story.
-
-</details>
+To record the native desktop launch, build the `diagnostic` profile and run `gui-preview shared-four-splash --state-dir <absolute-test-profile>` with `DESK_SWITCH_CAPTURE_SEQUENCE` set to a new absolute directory. The preview exits after the iris has opened and writes the native PNG frames and their elapsed times in `frames.json`. Use the timestamps to preserve the original playback speed.
 
 ## Conventions
 

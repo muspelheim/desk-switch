@@ -1,85 +1,55 @@
-//! Runs and paints the finite, foreground-only desktop launch animation.
+//! Runs the finite, foreground-only desktop launch animation: its clock, skipping and pacing.
+//!
+//! The scene itself, two steel monitors joined by a link that a cursor crosses, is drawn
+//! procedurally in `scene` with the vertex-coloured meshes of `mesh`.
 
-use eframe::egui::{self, Color32, FontId, Painter, Pos2, Rect, TextureHandle, Vec2};
+use eframe::egui::{self, LayerId};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
 
-mod artwork;
+mod mesh;
+mod scene;
 
-// Keep a short beat for the receiving display to respond before revealing the workspace.
-const REVEAL_AT: f32 = 1.43;
-const FINISH_AT: f32 = 1.85;
+use scene::timeline::{DISMISS, END, WORKSPACE_WARM};
+
 const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
+
+/// One moment of the intro: its time and how far a click or Esc has run the ending.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Frame {
+    millis: f32,
+    dismissed: f32,
+}
+
+impl Frame {
+    #[cfg(any(test, debug_assertions))]
+    pub(super) fn at(millis: f32) -> Self {
+        Self {
+            millis,
+            dismissed: 0.0,
+        }
+    }
+
+    /// The workspace is laid out and painted under the backdrop a moment before the iris opens
+    /// onto it, so that the renderer has it ready and the iris opens without a stall.
+    pub(super) fn builds_workspace(self) -> bool {
+        self.millis >= WORKSPACE_WARM || self.dismissed > 0.0
+    }
+
+    /// The workspace shows once the iris starts to open onto it.
+    #[cfg(test)]
+    fn reveals_workspace(self) -> bool {
+        scene::opening(self) > 0.0
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Splash {
     started: Option<Instant>,
-    tagline: Arc<str>,
-}
-
-#[derive(Clone)]
-struct Artwork {
-    workstations: TextureHandle,
-    window: TextureHandle,
-}
-
-impl Artwork {
-    fn for_theme(ctx: &egui::Context, dark: bool) -> Option<Self> {
-        let id = egui::Id::new(("desk-switch-splash-artwork", dark));
-        if let Some(artwork) = ctx.data(|data| data.get_temp::<Self>(id)) {
-            return Some(artwork);
-        }
-        let (name, plate) = if dark {
-            (
-                "splash-workstations-dark",
-                include_bytes!("../../assets/splash-handoff-workstations.png").as_slice(),
-            )
-        } else {
-            (
-                "splash-workstations-light",
-                include_bytes!("../../assets/splash-handoff-workstations-light.png").as_slice(),
-            )
-        };
-        let artwork = Self {
-            workstations: load_texture(ctx, name, plate, dark)?,
-            window: load_texture(
-                ctx,
-                "splash-window",
-                include_bytes!("../../assets/splash-handoff-window.png"),
-                false,
-            )?,
-        };
-        ctx.data_mut(|data| data.insert_temp(id, artwork.clone()));
-        Some(artwork)
-    }
-}
-
-fn load_texture(
-    ctx: &egui::Context,
-    name: &str,
-    png: &[u8],
-    feather: bool,
-) -> Option<TextureHandle> {
-    let mut image = eframe::icon_data::from_png_bytes(png).ok()?;
-    if feather {
-        // Blend the opaque generated plate into the full-window backdrop.
-        let width = image.width as usize;
-        for (index, pixel) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let x = (index % width) as f32 / (image.width - 1) as f32;
-            let y = (index / width) as f32 / (image.height - 1) as f32;
-            let sides = smooth(0.0, 0.045, x.min(1.0 - x));
-            let top = smooth(0.015, 0.22, y);
-            let bottom = 1.0 - smooth(0.84, 0.985, y);
-            pixel[3] = (255.0 * sides * top * bottom).round() as u8;
-        }
-    }
-    let pixels = egui::ColorImage::from_rgba_unmultiplied(
-        [image.width as usize, image.height as usize],
-        &image.rgba,
-    );
-    Some(ctx.load_texture(name, pixels, egui::TextureOptions::LINEAR))
+    dismissed: Option<Instant>,
+    caption: Arc<str>,
 }
 
 impl Splash {
@@ -89,7 +59,8 @@ impl Splash {
         }
         Some(Self {
             started: None,
-            tagline: crate::i18n::tr("Your computers. One workspace.").into(),
+            dismissed: None,
+            caption: crate::i18n::tr("Your computers. One workspace.").into(),
         })
     }
 
@@ -113,128 +84,75 @@ impl Splash {
         }
     }
 
-    pub(super) fn next(&mut self, ctx: &egui::Context) -> Option<f32> {
+    /// The frame to paint now, or `None` once the intro has ended. A click or Esc runs the ending.
+    pub(super) fn next(&mut self, ctx: &egui::Context) -> Option<Frame> {
         // The software host starts the clock after presenting the covered frame.
         // Eframe does not expose a swap callback on macOS.
         #[cfg(target_os = "macos")]
         self.frame_presented(Instant::now());
-        let Some(started) = self.started else {
-            return Some(0.0);
-        };
-        let dismissed = ctx.input_mut(|input| {
+        if self.started.is_none() {
+            return Some(Frame::default());
+        }
+        let pressed = ctx.input_mut(|input| {
             input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 || input.pointer.any_pressed()
         });
-        if dismissed {
-            return None;
+        let now = Instant::now();
+        let frame = self.advance(now, pressed)?;
+        let remaining = self.remaining(now);
+        request_frame_after(ctx, ctx.viewport_id(), FRAME_INTERVAL.min(remaining));
+        Some(frame)
+    }
+
+    /// The frame at `now` on the wall clock: a late paint skips ahead rather than stretching the intro.
+    fn advance(&mut self, now: Instant, pressed: bool) -> Option<Frame> {
+        let Some(started) = self.started else {
+            return Some(Frame::default());
+        };
+        if pressed && self.dismissed.is_none() {
+            self.dismissed = Some(now);
         }
-        let elapsed = started.elapsed();
+        let millis = now.saturating_duration_since(started).as_secs_f32() * 1000.0;
+        let dismissed = self.dismissed.map_or(0.0, |at| {
+            now.saturating_duration_since(at).as_secs_f32() * 1000.0 / DISMISS
+        });
         #[cfg(debug_assertions)]
-        if elapsed.as_secs_f32() >= FINISH_AT
-            && std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_some()
-        {
-            eprintln!("Desk Switch splash duration: {} ms", elapsed.as_millis());
+        if millis >= END && std::env::var_os("DESK_SWITCH_RENDER_PROBE").is_some() {
+            eprintln!("Desk Switch splash duration: {millis:.0} ms");
         }
-        (elapsed.as_secs_f32() < FINISH_AT).then(|| {
-            request_frame_after(
-                ctx,
-                ctx.viewport_id(),
-                FRAME_INTERVAL.min(Duration::from_secs_f32(FINISH_AT).saturating_sub(elapsed)),
-            );
-            elapsed.as_secs_f32()
+        (millis < END && dismissed < 1.0).then(|| Frame {
+            millis,
+            dismissed: dismissed.min(1.0),
         })
     }
 
-    pub(super) fn reveals_workspace(time: f32) -> bool {
-        time >= REVEAL_AT
+    fn remaining(&self, now: Instant) -> Duration {
+        let end = self
+            .started
+            .map(|at| at + Duration::from_secs_f32(END / 1000.0));
+        let ending = self
+            .dismissed
+            .map(|at| at + Duration::from_secs_f32(DISMISS / 1000.0));
+        end.into_iter()
+            .chain(ending)
+            .min()
+            .map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
     }
 
     #[cfg(debug_assertions)]
     pub(super) fn valid_sample_time(time: f32) -> bool {
-        (0.0..FINISH_AT).contains(&time)
+        (0.0..END / 1000.0).contains(&time)
     }
 
-    pub(super) fn paint(&self, ui: &egui::Ui, time: f32) {
-        self.paint_scene(ui, time, false);
+    /// Paints the scene above everything drawn in `ui` so far.
+    pub(super) fn paint(&self, ui: &egui::Ui, frame: Frame) {
+        scene::paint(ui, frame, "Desk Switch", &self.caption);
     }
+}
 
-    pub(super) fn paint_compact(&self, ui: &egui::Ui, time: f32) {
-        self.paint_scene(ui, time, true);
-    }
-
-    fn paint_scene(&self, ui: &egui::Ui, time: f32, compact: bool) {
-        let bounds = ui.max_rect();
-        let dark = ui.visuals().dark_mode;
-        let painter = ui
-            .ctx()
-            .layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("launch"),
-            ))
-            .with_clip_rect(bounds);
-        let opacity = 1.0 - smooth(REVEAL_AT, FINISH_AT, time);
-        let scale = (bounds.width() / 760.0)
-            .min(bounds.height() / 540.0)
-            .min(1.0);
-        let center = bounds.center() - Vec2::new(0.0, if compact { 42.0 } else { 52.0 }) * scale;
-
-        artwork::backdrop(&painter, bounds, center, scale, time, opacity, dark);
-        if let Some(artwork) = Artwork::for_theme(ui.ctx(), dark) {
-            let rise = ease_out(0.0, 0.83, time);
-            let stage_center = center + Vec2::new(0.0, -22.0 + (1.0 - rise) * 13.0) * scale;
-            let width = (600.0 + 64.0 * rise) * scale;
-            let stage = Rect::from_center_size(stage_center, Vec2::new(width, width * (2.0 / 3.0)));
-            painter.image(
-                artwork.workstations.id(),
-                stage,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE.gamma_multiply(opacity),
-            );
-            artwork::handoff(
-                &painter,
-                stage,
-                artwork.window.id(),
-                scale,
-                time,
-                opacity,
-                dark,
-            );
-        }
-        self.paint_title(ui, &painter, center, scale, opacity, compact);
-    }
-
-    fn paint_title(
-        &self,
-        ui: &egui::Ui,
-        painter: &Painter,
-        center: Pos2,
-        scale: f32,
-        opacity: f32,
-        compact: bool,
-    ) {
-        let colors = super::view::palette(ui);
-        let point = |height| center + Vec2::new(0.0, height * scale);
-        painter.text(
-            point(if compact { 232.0 } else { 198.0 }),
-            egui::Align2::CENTER_CENTER,
-            "Desk Switch",
-            FontId::proportional(if compact {
-                (43.0 * scale).max(24.0)
-            } else {
-                41.0 * scale
-            }),
-            colors.ink.gamma_multiply(opacity),
-        );
-        if !compact {
-            painter.text(
-                point(233.0),
-                egui::Align2::CENTER_CENTER,
-                self.tagline.as_ref(),
-                FontId::proportional(16.0 * scale),
-                colors.muted.gamma_multiply(opacity),
-            );
-        }
-    }
+/// The layer the scene is painted on, above the workspace.
+fn layer() -> LayerId {
+    LayerId::new(egui::Order::Foreground, egui::Id::new("launch"))
 }
 
 fn request_frame_after(ctx: &egui::Context, viewport: egui::ViewportId, delay: Duration) {
@@ -280,19 +198,81 @@ pub(super) fn system_allows_motion() -> bool {
     !objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
-fn smooth(start: f32, end: f32, time: f32) -> f32 {
-    let t = ((time - start) / (end - start)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn ease_out(start: f32, end: f32, time: f32) -> f32 {
-    let remaining = 1.0 - ((time - start) / (end - start)).clamp(0.0, 1.0);
-    1.0 - remaining.powi(3)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{scene::timeline::OPEN_START, *};
+    use eframe::egui::Pos2;
+
+    fn started() -> (Splash, Instant) {
+        let start = Instant::now();
+        let mut splash = Splash {
+            started: None,
+            dismissed: None,
+            caption: "".into(),
+        };
+        assert!(splash.frame_presented(start));
+        assert!(!splash.frame_presented(start + Duration::from_millis(5)));
+        (splash, start)
+    }
+
+    fn after(start: Instant, millis: f32) -> Instant {
+        start + Duration::from_secs_f32(millis / 1000.0)
+    }
+
+    #[test]
+    fn the_workspace_stays_hidden_until_the_iris_opens() {
+        for millis in [0.0, 15.0, 120.0, 800.0, OPEN_START - 1.0, OPEN_START] {
+            assert!(!Frame::at(millis).reveals_workspace(), "{millis} ms");
+            assert_eq!(
+                Frame::at(millis).builds_workspace(),
+                millis >= WORKSPACE_WARM
+            );
+        }
+        assert!(Frame::at(OPEN_START + 1.0).reveals_workspace());
+    }
+
+    #[test]
+    fn a_late_paint_skips_ahead_instead_of_stretching_the_intro() {
+        let (mut splash, start) = started();
+        assert_eq!(
+            splash
+                .advance(after(start, 250.0), false)
+                .map(|f| f.millis.round()),
+            Some(250.0)
+        );
+        assert!(splash.advance(after(start, END - 5.0), false).is_some());
+        assert!(splash.advance(after(start, END + 1.0), false).is_none());
+        assert!(
+            splash
+                .advance(start + Duration::from_secs(3), false)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_click_runs_the_ending_at_once() {
+        let (mut splash, start) = started();
+        let pressed = after(start, 300.0);
+        let frame = splash.advance(pressed, true).unwrap();
+        assert!(!frame.reveals_workspace());
+        let ending = splash
+            .advance(after(pressed, DISMISS * 0.5), false)
+            .unwrap();
+        assert!(ending.reveals_workspace());
+        assert!(ending.millis < OPEN_START);
+        assert!(splash.remaining(after(pressed, DISMISS * 0.5)) <= Duration::from_millis(175));
+        // A second click does not restart the ending.
+        assert!(
+            splash
+                .advance(after(pressed, DISMISS * 0.9), true)
+                .is_some()
+        );
+        assert!(
+            splash
+                .advance(after(pressed, DISMISS + 1.0), false)
+                .is_none()
+        );
+    }
 
     #[test]
     fn escape_and_pointer_press_each_skip_the_running_splash() {
@@ -312,22 +292,24 @@ mod tests {
             },
         ] {
             let ctx = egui::Context::default();
-            let Some(mut splash) = Splash::new() else {
-                continue;
-            };
+            let (mut splash, _) = started();
             let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
                 assert!(splash.next(ui.ctx()).is_some());
             });
-            #[cfg(any(windows, target_os = "linux"))]
-            assert!(splash.frame_presented(Instant::now()));
-            assert!(!splash.frame_presented(Instant::now()));
+            assert!(splash.dismissed.is_none());
             let input = egui::RawInput {
                 events: vec![event],
                 ..Default::default()
             };
             let _ = ctx.run_ui(input, |ui| {
-                assert!(splash.next(ui.ctx()).is_none());
+                assert!(splash.next(ui.ctx()).is_some());
             });
+            let pressed = splash.dismissed.expect("the press starts the ending");
+            assert!(
+                splash
+                    .advance(after(pressed, DISMISS + 1.0), false)
+                    .is_none()
+            );
         }
     }
 }

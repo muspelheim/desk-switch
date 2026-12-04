@@ -35,7 +35,7 @@ Use two fingers to scroll, or tap once and drag on the second touch. A second qu
   <img src="../docs/android-appearance.png" width="250" alt="Android Appearance settings with the splash screen checkbox">
 </p>
 
-A touchpad signal reaches the desktop pointer before the workspace opens. Tap to skip the animation, or turn off **Show splash screen on launch** under **Controls → Appearance**. The app also follows Android’s reduced-motion setting and leaves the system launch screen under Android’s control.
+A short animation leads into the remote, the same as on the desktop: two steel monitors joined by a link, a cursor that crosses from one to the other and wakes its screen, then an iris that opens from the cursor onto the remote. It follows the Dark, Light or System appearance. Tap or press **Esc** to go straight to the ending, or turn off **Show splash screen on launch** under **Controls → Appearance**. The app also follows Android’s reduced-motion setting and leaves the system launch screen under Android’s control.
 
 </details>
 
