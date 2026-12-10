@@ -29,7 +29,6 @@ pub(crate) fn rename_for_trash(
     )
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn single_component(name: &OsStr) -> Result<()> {
     let mut components = Path::new(name).components();
     ensure!(
@@ -42,12 +41,19 @@ fn single_component(name: &OsStr) -> Result<()> {
 
 /// Shared no-clobber primitive for sync stages and recoverable versions.
 pub(crate) fn move_no_replace(from: &Dir, source: &OsStr, to: &Dir, target: &OsStr) -> Result<()> {
-    let metadata = from
-        .symlink_metadata(source)
-        .context("Reading the confined rename source")?;
-    let expected = Identity::of(&metadata).context("Identifying the confined rename source")?;
-    rename_no_replace(from, source, to, target, &expected)
-        .context("Completing the confined no-replace rename")
+    // macOS has this primitive, but source Move stays disabled there because no
+    // recoverable Trash handoff exists; see `rename_no_replace` below.
+    #[cfg(target_os = "macos")]
+    let result = rename_exclusive(from, source, to, target);
+    #[cfg(not(target_os = "macos"))]
+    let result = {
+        let metadata = from
+            .symlink_metadata(source)
+            .context("Reading the confined rename source")?;
+        let expected = Identity::of(&metadata).context("Identifying the confined rename source")?;
+        rename_no_replace(from, source, to, target, &expected)
+    };
+    result.context("Completing the confined no-replace rename")
 }
 
 #[cfg(target_os = "linux")]
@@ -58,6 +64,11 @@ pub(super) fn rename_no_replace(
     target: &OsStr,
     _expected: &Identity,
 ) -> Result<()> {
+    rename_exclusive(from, source, to, target)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn rename_exclusive(from: &Dir, source: &OsStr, to: &Dir, target: &OsStr) -> Result<()> {
     single_component(source)?;
     single_component(target)?;
     use std::{
@@ -67,9 +78,11 @@ pub(super) fn rename_no_replace(
     let source = CString::new(source.as_bytes())?;
     let target = CString::new(target.as_bytes())?;
     // Both names are single, locally captured/generated components relative to
-    // pinned directories. Linux NOREPLACE fails atomically on every collision.
+    // pinned directories. Linux NOREPLACE and macOS EXCL fail atomically on
+    // every collision.
     // SAFETY: both names are NUL-terminated C strings that outlive the call,
     // and the directory descriptors stay open for its duration.
+    #[cfg(target_os = "linux")]
     let result = unsafe {
         libc::renameat2(
             from.as_raw_fd(),
@@ -77,6 +90,18 @@ pub(super) fn rename_no_replace(
             to.as_raw_fd(),
             target.as_ptr(),
             libc::RENAME_NOREPLACE,
+        )
+    };
+    // SAFETY: both names are NUL-terminated C strings that outlive the call,
+    // and the directory descriptors stay open for its duration.
+    #[cfg(target_os = "macos")]
+    let result = unsafe {
+        libc::renameatx_np(
+            from.as_raw_fd(),
+            source.as_ptr(),
+            to.as_raw_fd(),
+            target.as_ptr(),
+            libc::RENAME_EXCL,
         )
     };
     if result == 0 {

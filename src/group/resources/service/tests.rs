@@ -438,7 +438,12 @@ fn partial(path: &Path) -> (PathBuf, Vec<u8>) {
     (path, bytes)
 }
 
+// macOS assigns only 127.0.0.1 to lo0, and the peers must share one port.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "Needs `sudo ifconfig lo0 alias` for 127.0.0.2 and 127.0.0.3"
+)]
 fn two_headless_processes_resume_both_directions_after_network_loss_and_restart() {
     let fixture = Fixture::new();
     let a_root = fixture.path("folder-a");
