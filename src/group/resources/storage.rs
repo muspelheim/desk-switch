@@ -50,12 +50,31 @@ fn missing(error: &anyhow::Error) -> bool {
 fn parent(root: &Dir, path: &str) -> Result<(Dir, String)> {
     sync::path(path)?;
     let mut parts = path.split('/').collect::<Vec<_>>();
+    #[cfg(unix)]
+    not_reserved(root, parts[0])?;
     let name = parts.pop().context("Missing sync filename")?.to_string();
     let mut current = root.try_clone()?;
     for part in parts {
         current = confined::directory(&current, OsStr::new(part), false)?;
     }
     Ok((current, name))
+}
+/// APFS folds Unicode case, so a name that differs from the metadata folder in
+/// text can still open it. Compare what the filesystem resolves instead.
+#[cfg(unix)]
+fn not_reserved(root: &Dir, first: &str) -> Result<()> {
+    use cap_fs_ext::MetadataExt;
+    let identity = |name| match root.symlink_metadata(name) {
+        Ok(value) => Ok(Some((value.dev(), value.ino()))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    };
+    let reserved = identity(sync::META)?;
+    ensure!(
+        reserved.is_none() || identity(first)? != reserved,
+        "Reserved sync path"
+    );
+    Ok(())
 }
 fn fingerprint(dir: &Dir, name: &str, cancel: &AtomicBool) -> Result<Option<Node>> {
     interrupted(cancel)?;
@@ -616,6 +635,22 @@ mod tests {
             b"before"
         );
         assert_eq!(root.versions(&cancel).unwrap().len(), 2);
+    }
+    #[test]
+    #[cfg(unix)]
+    fn a_name_the_filesystem_folds_to_the_metadata_folder_is_reserved() {
+        let fixture = Fixture::new();
+        let cancel = AtomicBool::new(false);
+        let root = fixture.open();
+        root.area("versions").unwrap();
+        let alias = ".de\u{17f}k-\u{17f}witch-\u{17f}ync";
+        // Case-sensitive filesystems keep the alias as an unrelated name.
+        let folds = fixture.0.join(alias).exists();
+        assert_eq!(root.node(alias, &cancel).is_err(), folds);
+        assert_eq!(
+            root.node(&format!("{alias}/versions"), &cancel).is_err(),
+            folds
+        );
     }
     #[test]
     fn crash_between_backup_install_and_receipt_is_recoverable_and_no_collision_is_overwritten() {
