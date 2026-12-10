@@ -67,7 +67,9 @@ pub(crate) enum Native {
     },
     #[cfg(test)]
     Proof(Fake),
+    // `open` reports the missing phone backend before this is ever constructed.
     #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Unsupported,
 }
 impl Native {
@@ -141,7 +143,10 @@ impl Native {
             #[cfg(test)]
             Self::Proof(sink) => sink.event(event).map(|_| ()),
             #[cfg(not(any(windows, target_os = "linux")))]
-            Self::Unsupported => anyhow::bail!("Unsupported input destination"),
+            Self::Unsupported => {
+                let _ = event;
+                anyhow::bail!("Unsupported input destination")
+            }
         }
     }
     pub(crate) fn release(&mut self) -> Result<()> {

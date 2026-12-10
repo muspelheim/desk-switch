@@ -9,7 +9,7 @@ use std::{ffi::OsStr, path::Path};
 /// Shared recoverable-rename primitive for the platform Trash handoff. Callers
 /// must verify the moved identity afterwards; Linux's name-based primitive can
 /// capture a source substitution even though its target is never overwritten.
-#[cfg(any(target_os = "linux", all(test, windows)))]
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn rename_for_trash(
     from: &Dir,
     source: &OsStr,

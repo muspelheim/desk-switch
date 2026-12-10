@@ -29,7 +29,7 @@ use recovery::{outcome_from_live, reconcile};
 
 pub use recovery::{NoSourceMoveJournal, recover_source_move};
 pub(crate) use rename::move_no_replace;
-#[cfg(any(target_os = "linux", all(test, windows)))]
+#[cfg(any(target_os = "linux", test))]
 pub(crate) use rename::rename_for_trash;
 
 use anyhow::{Context, Result, ensure};

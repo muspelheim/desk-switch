@@ -182,6 +182,6 @@ impl Desktop {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(windows, target_os = "linux")))]
 #[path = "view_icons.rs"]
 mod icon_raster_tests;
